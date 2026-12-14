@@ -97,39 +97,8 @@ jobs:
           $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && dumpbin /headers /exports arena-webview2.dll'
           $info=cmd.exe /d /c $cmd | Out-String
           Write-Host $info
-          if($LASTEXITCODE -ne 0 -or $info -notmatch '14C machine \(x86\)' -or $info -notmatch '(?m)\sArena30Start\s*
-      - name: Package test executable and module
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
-          Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
-          Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
-          Copy-Item 'arena-webview2.dll','arena-test/a30-extra.css' 'vc9-package/'
-          Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 3.0 experimental WebView2 desktop. Requires existing 2.2 Social. Installs a separate renderer; legacy desktop remains underneath as fallback. Test on one spare PC. No native account-dialog engine change; no router telemetry. Runtime must be installed. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ARENA-3.0-WEBVIEW2-TEST
-          path: vc9-package/
-          if-no-files-found: error
- -or $info -notmatch '(?m)\sArena30Stop\s*
-      - name: Package test executable and module
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
-          Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
-          Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
-          Copy-Item 'arena-webview2.dll','arena-test/a30-extra.css' 'vc9-package/'
-          Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 3.0 experimental WebView2 desktop. Requires existing 2.2 Social. Installs a separate renderer; legacy desktop remains underneath as fallback. Test on one spare PC. No native account-dialog engine change; no router telemetry. Runtime must be installed. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ARENA-3.0-WEBVIEW2-TEST
-          path: vc9-package/
-          if-no-files-found: error
-){throw 'DLL ABI/export verification failed'}
+          if($LASTEXITCODE -ne 0){throw 'dumpbin failed'}
+          if(!$info.Contains('14C machine (x86)') -or !$info.Contains('Arena30Start') -or !$info.Contains('Arena30Stop')){throw 'DLL ABI/export verification failed'}
       - name: Package test executable and module
         shell: pwsh
         run: |
