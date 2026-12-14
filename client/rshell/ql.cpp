@@ -362,15 +362,36 @@ static BOOL ArenaToolName(const char *name,int tool)
     case 2:return !lstrcmpiW(n,L"FACEIT")||!lstrcmpiW(n,L"FACEIT AC")||!lstrcmpiW(n,L"FACEIT Anti-Cheat");
     case 3:return !lstrcmpiW(n,L"Telegram");
     case 4:return !lstrcmpiW(n,L"Chrome")||!lstrcmpiW(n,L"Google Chrome")||!lstrcmpiW(n,L"\u0411\u0440\u0430\u0443\u0437\u0435\u0440")||!lstrcmpiW(n,L"Browser");
-    case 5:return !lstrcmpiW(n,L"\u041a\u0430\u0437\u0430\u0445\u0442\u0435\u043b\u0435\u043a\u043e\u043c")||!lstrcmpiW(n,L"Kazakhtelecom")||!lstrcmpiW(n,L"ARENA KAZ");
-    case 6:return !lstrcmpiW(n,L"Freedom")||!lstrcmpiW(n,L"ARENA FRE");
+    case 5:return !lstrcmpiW(n,L"\u041a\u0430\u0437\u0430\u0445\u0442\u0435\u043b\u0435\u043a\u043e\u043c")||!lstrcmpiW(n,L"Kazakhtelecom")||!lstrcmpiW(n,L"Kazaktelecom")||!lstrcmpiW(n,L"KTZ")||!lstrcmpiW(n,L"KAZ")||!lstrcmpiW(n,L"ARENA KAZ");
+    case 6:return !lstrcmpiW(n,L"Freedom")||!lstrcmpiW(n,L"FRE")||!lstrcmpiW(n,L"ARENA FRE");
   }
   return FALSE;
+}
+// Network actions resolve only existing administrator-configured shortcuts.
+// Never synthesize router commands or search arbitrary files on the client.
+static BOOL ArenaNetworkFile(const char *path,int tool)
+{
+  if(tool<5||tool>6||IsStrEmpty(path))return FALSE;
+  const char *ext=PathFindExtension(path);
+  if(lstrcmpi(ext,".bat")&&lstrcmpi(ext,".cmd")&&lstrcmpi(ext,".exe"))return FALSE;
+  char base[MAX_PATH]="";
+  lstrcpyn(base,PathFindFileName(path),MAX_PATH);
+  PathRemoveExtension(base);
+  return ArenaToolName(base,tool);
+}
+static BOOL ArenaConfirmNetwork(int tool)
+{
+  if(tool<5)return TRUE;
+  return MessageBoxW(GetMainWnd(),tool==5?
+    L"\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u044d\u0442\u043e\u0442 \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440 \u043d\u0430 \u041a\u0430\u0437\u0430\u0445\u0442\u0435\u043b\u0435\u043a\u043e\u043c? \u0412\u043e \u0432\u0440\u0435\u043c\u044f \u0438\u0433\u0440\u044b \u0432\u043e\u0437\u043c\u043e\u0436\u0435\u043d \u0440\u0430\u0437\u0440\u044b\u0432 \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f.":
+    L"\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u044d\u0442\u043e\u0442 \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440 \u043d\u0430 Freedom? \u0412\u043e \u0432\u0440\u0435\u043c\u044f \u0438\u0433\u0440\u044b \u0432\u043e\u0437\u043c\u043e\u0436\u0435\u043d \u0440\u0430\u0437\u0440\u044b\u0432 \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u044f.",
+    L"ARENA 5x5 | \u0421\u0435\u0442\u044c",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES;
 }
 void RunArenaDesktopTool(int tool)
 {
   if(tool==0){ArenaRunPersonalSteam();return;}
   if(tool<1||tool>6)return;
+  if(!ArenaConfirmNetwork(tool))return;
   const CShortcut *found=NULL;const CSheet *foundSheet=NULL;
   int count=0;
   for(int n=0;n<g_content.GetCount();++n){
@@ -378,7 +399,10 @@ void RunArenaDesktopTool(int tool)
     if(!sheet->IsCurrentlyEnabled()||(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()))continue;
     for(int k=0;k<sheet->GetCount();++k){
       const CShortcut& sh=(*sheet)[k];
-      if(!ArenaToolName(sh.GetName(),tool)||!IsStrEmpty(sh.GetFloatLic()))continue;
+      if(!IsStrEmpty(sh.GetFloatLic()))continue;
+      CRealShortcut r(sh);
+      if(!ArenaToolName(sh.GetName(),tool)&&!ArenaNetworkFile(r.GetExePath(),tool))continue;
+      if(tool>=5&&!IsFileExist(r.GetExePath()))continue;
       if(dont_show_empty_icons&&CRealShortcut(sh).IsEmptyShortcut(det_empty_icons_by_icon_path))continue;
       found=&sh;foundSheet=sheet;++count;
     }
@@ -387,12 +411,20 @@ void RunArenaDesktopTool(int tool)
   if(!count){
     TCFGLIST2& list=user_tools;char path[MAX_PATH]="";int matches=0;
     for(int n=0;n<list.size();++n){
-      if(!list[n].IsActive()||!ArenaToolName(list[n].GetParm1(),tool))continue;
+      if(!list[n].IsActive())continue;
       CPathExpander p(list[n].GetParm2());
+      if(!ArenaToolName(list[n].GetParm1(),tool)&&!ArenaNetworkFile(p.GetPath(),tool))continue;
       if(!IsFileExist(p.GetPath()))continue;
       lstrcpyn(path,p.GetPath(),MAX_PATH);++matches;
     }
     if(matches==1){CShortcut sh("ARENA",path,"");RunProgram(&sh,FALSE,NULL,FALSE);return;}
+  }
+  if(tool>=5){
+    std::wstring msg=count>1?L"\u041d\u0430\u0439\u0434\u0435\u043d\u043e \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u044f\u0440\u043b\u044b\u043a\u043e\u0432 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f. \u041d\u0443\u0436\u0435\u043d \u043e\u0434\u0438\u043d \u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a.":L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430.";
+    msg+=tool==5?L"\r\n\u0414\u043e\u0431\u0430\u0432\u044c\u0442\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0439 \u0440\u0430\u0431\u043e\u0447\u0438\u0439 BAT \u044d\u0442\u043e\u0433\u043e \u041f\u041a \u0432 Runpad \u043f\u043e\u0434 \u0438\u043c\u0435\u043d\u0435\u043c ARENA KAZ.":L"\r\n\u0414\u043e\u0431\u0430\u0432\u044c\u0442\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0439 \u0440\u0430\u0431\u043e\u0447\u0438\u0439 BAT \u044d\u0442\u043e\u0433\u043e \u041f\u041a \u0432 Runpad \u043f\u043e\u0434 \u0438\u043c\u0435\u043d\u0435\u043c ARENA FRE.";
+    msg+=L"\r\n\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 MikroTik \u043d\u0435 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u044b. \u0422\u0435\u043a\u0443\u0449\u0438\u0439 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d.";
+    MessageBoxW(GetMainWnd(),msg.c_str(),L"ARENA | \u0421\u0435\u0442\u044c",MB_OK|MB_ICONINFORMATION);
+    return;
   }
   MessageBoxW(GetMainWnd(),tool>=5?L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u0435\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u0410\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440 \u043c\u043e\u0436\u0435\u0442 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0439 BAT \u0432 Runpad \u043f\u043e\u0434 \u0438\u043c\u0435\u043d\u0435\u043c ARENA KAZ \u0438\u043b\u0438 ARENA FRE.":L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u0435\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043d\u0443\u0436\u043d\u044b\u0439 \u0440\u0430\u0437\u0434\u0435\u043b Runpad \u0438\u043b\u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u0442\u0435 \u044f\u0440\u043b\u044b\u043a.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
 }

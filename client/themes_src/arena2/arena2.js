@@ -20,19 +20,33 @@ function ArenaHome(){ArenaClose();return false;}
 function openPanel(id,title){if(arenaShaded)return false;A("networkPanel").style.display="none";A("sectionsPanel").style.display="none";A("infoPanel").style.display="none";A(id).style.display="block";txt("modalTitle",title);A("shade").style.display="block";A("modal").style.display="block";return false;}
 function ArenaNetwork(){return openPanel("networkPanel","Интернет / Сеть");}
 function ArenaInfo(){txt("infoMachine",A("machine").innerText);txt("infoStatus",A("sessionStatus").innerText);return openPanel("infoPanel","Информация");}
-function ArenaSections(){
-  if(!arenaHost)return false;
+function ArenaCheckHost(){
+  try{var n=Number(window.external.getNumSheets);arenaHost=!isNaN(n)&&n>=0;return arenaHost;}catch(e){arenaHost=false;return false;}
+}
+function ArenaSections(gamesOnly){
+  if(arenaShaded)return false;
+  if(!ArenaCheckHost()){alert("Связь с Runpad недоступна.");return false;}
   var list=A("sectionList");while(list.firstChild)list.removeChild(list.firstChild);
-  try{for(var i=0;i<window.external.getNumSheets;i++){var b=document.createElement("button");b.innerText=window.external.getSheetName(i);b._index=i;b.onclick=function(){if(!arenaShaded){ArenaClose();window.external.setSheetActive(this._index,true);}return false;};list.appendChild(b);}}catch(e){list.innerText="Разделы недоступны";}
+  try{
+    var total=Number(window.external.getNumSheets), best=-1, count=0;
+    for(var i=0;i<total;i++){
+      var name=String(window.external.getSheetName(i));
+      if(gamesOnly && /^\s*(игры по сети|сетевые игры|network games|lan games)\s*$/i.test(name)){best=i;count++;}
+      var b=document.createElement("button");b.innerText=name;b._index=i;
+      b.onclick=function(){if(!arenaShaded){ArenaClose();window.external.setSheetActive(this._index,true);}return false;};list.appendChild(b);
+    }
+    if(gamesOnly&&count===1){ArenaClose();window.external.setSheetActive(best,true);return false;}
+    if(!total)list.innerText="Нет доступных разделов.";
+  }catch(e){list.innerText="Разделы недоступны";}
   return openPanel("sectionsPanel","Игры и программы");
 }
 function ArenaAction(action){
   if(arenaShaded)return false;
-  if(!arenaHost){alert("Запуск доступен внутри Runpad Pro.");return false;}
+  if(!ArenaCheckHost()){alert("Запуск доступен внутри Runpad Pro.");return false;}
   var now=new Date().getTime();if(now-arenaLast<2500)return false;arenaLast=now;
   ArenaClose();
   try{window.external.doShellExec("arena2:"+action);}catch(e){arenaLast=0;alert("Команда Runpad недоступна.");}
   return false;
 }
-function ArenaSwitch(which){if(!arenaHost)return false;if(!confirm("Переключить интернет на этом ПК? Текущее игровое соединение может прерваться."))return false;return ArenaAction(which);}
+function ArenaSwitch(which){return ArenaAction(which);}
 document.onkeydown=function(){if(window.event&&window.event.keyCode==27)ArenaClose();};
