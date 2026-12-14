@@ -15,6 +15,7 @@
   document.getElementById('a31Back').onclick=leave;
   document.getElementById('a31Search').oninput=render;
   document.getElementById('a31Native').onclick=()=>{let i=active;leave();if(i>=0)arenaBridge.setSheetActive(i,true);};
+  let net=make('button','','Открыть оригинальные ярлыки выбора интернета');net.style.width='100%';net.onclick=()=>window.sections('providers');document.getElementById('networkPanel').appendChild(net);
   let badge=make('span','a31badge','● WEBVIEW2 ACTIVE');document.getElementById('clock').appendChild(badge);
   const esc=e=>{if(e.key==='Escape')leave();};document.addEventListener('keydown',esc);
  }
@@ -40,12 +41,12 @@
    if(q&&!(x.name+' '+x.group).toLowerCase().includes(q))continue;
    let b=make('button','a31tile'), icon=make('span','a31mark',x.name.slice(0,2).toUpperCase());
    b.append(icon,make('strong','',x.name),make('small','',x.group||(x.club?'Клубный аккаунт':'Запуск')));
-   b.onclick=()=>{if(awaiting||shaded)return;awaiting=true;note('Передаём запуск в Runpad…');arenaBridge.launch(epoch,x.id);setTimeout(()=>{if(awaiting){awaiting=false;note('Проверьте запуск в Runpad. Для повтора откройте раздел заново.');}},8000);};
+   b.onclick=()=>{if(awaiting||shaded)return;if(patterns.providers.test(arenaBridge.getSheetName(active).trim())){note('Для переключения выберите штатный ярлык в оригинальном окне.');let i=active;leave();arenaBridge.setSheetActive(i,true);return;}awaiting=true;note('Передаём запуск в Runpad…');arenaBridge.launch(epoch,x.id);setTimeout(()=>{if(awaiting){awaiting=false;note('Проверьте запуск в Runpad. Для повтора откройте раздел заново.');}},8000);};
    g.appendChild(b);
   }
  }
  window.Arena31Message=function(m){
-  if(!root()||root().hidden)return;
+  if(!root()||root().hidden||!awaiting)return;
   awaiting=false;
   if(m.catalog){
    if(m.native){note('Этот раздел содержит правила доступа. Откройте оригинальное окно.');return;}
