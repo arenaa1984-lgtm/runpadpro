@@ -14,24 +14,44 @@ static const ArenaGameInfo arenaGames[]={
   {L"Rust",L"RUST",RGB(246,113,91)}
 };
 struct ArenaLaunchData { HICON icon; int game; };
+// Normalize punctuation, spaces, underscores and case, without using license paths.
+static std::string ArenaGameNameKey(const char *s)
+{
+  std::string key;
+  for(;s&&*s;++s){
+    unsigned char c=(unsigned char)*s;
+    if(c>='A'&&c<='Z')c=(unsigned char)(c-'A'+'a');
+    if((c>='a'&&c<='z')||(c>='0'&&c<='9'))key+=(char)c;
+  }
+  return key;
+}
 static int ArenaOtherRank(const CShortcut& sh,int game)
 {
   if(IsStrEmpty(sh.GetFloatLic()))return 0;
   const char *n=sh.GetName();
-  const char * const aliases[3][10]={
-    {"PUBG","PUBG: BATTLEGROUNDS","PUBG BATTLEGROUNDS","BATTLEGROUNDS","PLAYERUNKNOWN'S BATTLEGROUNDS","PUBG PRIME","PUBG CLUB","PUBG ACCOUNT",NULL,NULL},
-    {"GTA Online","GTA V Online","GTA 5 Online","Grand Theft Auto Online","GTA V","GTA 5","Grand Theft Auto V","GTA ONLINE CLUB",NULL,NULL},
-    {"Rust","Rust Online","Rust Club","Rust Account","Rust Prime",NULL,NULL,NULL,NULL,NULL}
-  };
-  if(game<1||game>3)return 0;
-  for(int k=0;k<10&&aliases[game-1][k];++k)
-    if(!lstrcmpi(n,aliases[game-1][k]))return k<4?3:2;
-  // Accept only recognizable game names with explicit club/account qualifier.
-  BOOL club=StrStrI(n,"club")||StrStrI(n,"prime")||StrStrI(n,"account");
-  if(!club)return 0;
-  if(game==1 && (StrStrI(n,"pubg")||StrStrI(n,"battlegrounds")) && !StrStrI(n,"mobile"))return 1;
-  if(game==2 && (StrStrI(n,"gta online")||StrStrI(n,"gta v")||StrStrI(n,"gta 5")))return 1;
-  if(game==3 && !StrStrI(n,"rustdesk") && StrStrI(n,"rust"))return 1;
+  if(game==3){
+    if(!lstrcmpi(n,"Rust")||!lstrcmpi(n,"Rust Online")||!lstrcmpi(n,"Rust Club")||!lstrcmpi(n,"Rust Account"))return 3;
+    if(!lstrcmpi(n,"Rust Prime"))return 2;
+    if(!StrStrI(n,"rustdesk")&&StrStrI(n,"rust")&&(StrStrI(n,"club")||StrStrI(n,"prime")||StrStrI(n,"account")))return 1;
+    return 0;
+  }
+  const std::string key=ArenaGameNameKey(n);
+  if(game==1){
+    if(key.find("mobile")!=std::string::npos||key.find("gameloop")!=std::string::npos||key.find("testserver")!=std::string::npos||key.find("pubglite")!=std::string::npos)return 0;
+    if(key=="arenapubg")return 10;
+    if(key=="pubgprime"||key=="pubgclub"||key=="pubgaccount"||key=="battlegroundprime"||key=="battlegroundsprime")return 7;
+    if(key=="pubg"||key=="pubgbattleground"||key=="pubgbattlegrounds"||key=="battleground"||key=="battlegrounds"||key=="playerunknownsbattlegrounds")return 5;
+    if(key.find("pubg")!=std::string::npos||key.find("battleground")!=std::string::npos)return 2;
+  }
+  if(game==2){
+    if(key.find("fivem")!=std::string::npos||key.find("rage")!=std::string::npos||key.find("samp")!=std::string::npos||key.find("roleplay")!=std::string::npos)return 0;
+    if(key=="arenagtaonline")return 10;
+    if(key=="gtaonlineclub"||key=="gtaclub"||key=="gtaonlineaccount"||key=="gtaonlineprime")return 7;
+    if(key=="gtaonline"||key=="gtavonline"||key=="gta5online"||key=="grandtheftautoonline"||key=="grandtheftautovonline"||key=="grandtheftauto5online")return 6;
+    if(key=="gta"||key=="gtav"||key=="gta5"||key=="grandtheftautov"||key=="grandtheftauto5")return 4;
+    if(key.find("gtaonline")!=std::string::npos||key.find("gtavonline")!=std::string::npos||key.find("gta5online")!=std::string::npos||key.find("grandtheftautoonline")!=std::string::npos)return 3;
+    if(key.find("gtav")==0||key.find("gta5")==0||key.find("grandtheftautov")==0||key.find("grandtheftauto5")==0)return 2;
+  }
   return 0;
 }
 
@@ -90,6 +110,36 @@ static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet,int game
        return NULL;
      }
   return found;
+}
+
+// Diagnostic shows only configured shortcut display names, never account data,
+// license paths, command lines or credentials. Do not guess an ambiguous pool.
+static void ArenaReportMissingGame(int game)
+{
+  std::wstring msg=L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u0438\u043d \u043f\u043e\u0434\u0445\u043e\u0434\u044f\u0449\u0438\u0439 \u044f\u0440\u043b\u044b\u043a \u0441 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0435\u0439.\r\n";
+  msg+=game==1?L"\u0414\u043b\u044f \u0442\u043e\u0447\u043d\u043e\u0439 \u043f\u0440\u0438\u0432\u044f\u0437\u043a\u0438 \u043d\u0430\u0437\u043e\u0432\u0438\u0442\u0435 \u043d\u0443\u0436\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a ARENA PUBG.\r\n":L"\u0414\u043b\u044f \u0442\u043e\u0447\u043d\u043e\u0439 \u043f\u0440\u0438\u0432\u044f\u0437\u043a\u0438 \u043d\u0430\u0437\u043e\u0432\u0438\u0442\u0435 \u043d\u0443\u0436\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a ARENA GTA ONLINE.\r\n";
+  msg+=L"\r\n\u0414\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0435 \u044f\u0440\u043b\u044b\u043a\u0438 \u0441 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0435\u0439:\r\n";
+  int total=0;
+  for(int n=0;n<g_content.GetCount();++n){
+    const CSheet *sheet=&g_content[n];
+    if(!sheet->IsCurrentlyEnabled()||(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()))continue;
+    for(int k=0;k<sheet->GetCount();++k){
+      const CShortcut& sh=(*sheet)[k];
+      if(IsStrEmpty(sh.GetFloatLic()))continue;
+      ++total;
+      if(total>22)continue;
+      WCHAR name[128]={0};
+      MultiByteToWideChar(CP_ACP,0,sh.GetName(),-1,name,128);
+      msg+=L"  - ";msg+=name;
+      if(ArenaOtherRank(sh,game))msg+=L" *";
+      if(dont_show_empty_icons&&CRealShortcut(sh).IsEmptyShortcut(det_empty_icons_by_icon_path))msg+=L" (\u043f\u0443\u0441\u0442\u043e\u0439)";
+      msg+=L"\r\n";
+    }
+  }
+  if(!total)msg+=L"(\u043d\u0435\u0442)\r\n";
+  if(total>22)msg+=L"...\r\n";
+  msg+=L"\r\n* \u2014 \u0441\u043e\u0432\u043f\u0430\u0434\u0435\u043d\u0438\u0435 \u043f\u043e \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044e. \u041f\u043e\u043a\u0430\u0436\u0438\u0442\u0435 \u044d\u0442\u043e \u043e\u043a\u043d\u043e \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.";
+  MessageBoxW(GetMainWnd(),msg.c_str(),arenaGames[game].title,MB_OK|MB_ICONINFORMATION);
 }
 
 // Native C++ launch menu. Only existing Runpad-approved launch paths are used.
@@ -269,6 +319,7 @@ void RunArenaGame(int game)
   const CShortcut *sh = FindArenaPrimeShortcut(&sheet,game);
   if ( !sh )
      {
+       if(game==1||game==2){ArenaReportMissingGame(game);return;}
        MessageBoxW(GetMainWnd(),
          game==0?L"No unique enabled CS2 Prime shortcut with a configured floating license was found. In Runpad settings, name the licensed game shortcut CS2 Prime. If its section has access rules, open that section first.":L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u0438\u0433\u0440\u044b \u0441 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0435\u0439. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e\u0441\u0442\u044c \u0440\u0430\u0437\u0434\u0435\u043b\u0430 \u0432 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 Runpad.",
          arenaGames[game].title,MB_OK | MB_ICONINFORMATION);
