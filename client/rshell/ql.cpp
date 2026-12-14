@@ -41,6 +41,8 @@ static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
           {
             const CShortcut& sh = (*sheet)[k];
             int rank = ArenaPrimeRank(sh);
+            if ( rank && dont_show_empty_icons && CRealShortcut(sh).IsEmptyShortcut(det_empty_icons_by_icon_path) )
+               continue;
             if ( rank > best )
                {
                  best = rank;
@@ -411,34 +413,6 @@ void CQuickLaunch::LoadItems(void)
 {
   qlitems.clear();
 
-  // First item on the existing native quick-launch bar.
-  qlitems.push_back(CQLItem());
-  CQLItem& prime = qlitems.back();
-  prime.Load(ARENA_CS2_ACTION,"","CS2 Prime - ARENA 5x5");
-  const CSheet *prime_sheet = NULL;
-  const CShortcut *prime_shortcut = FindArenaPrimeShortcut(&prime_sheet);
-  HICON primeIconSmall = NULL, primeIconBig = NULL;
-  if ( prime_shortcut )
-     {
-       CRealShortcut real(*prime_shortcut);
-       if ( real.GetIconPath()[0] && !IsPictureFile(real.GetIconPath()) )
-          ExtractIconEx(real.GetIconPath(),real.GetIconIdx(),&primeIconBig,&primeIconSmall,1);
-     }
-  if ( !primeIconSmall )
-     primeIconSmall = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
-  if ( !primeIconBig )
-     primeIconBig = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
-  if ( primeIconSmall )
-     {
-       if ( prime.icon_small ) DestroyIcon(prime.icon_small);
-       prime.icon_small = primeIconSmall;
-     }
-  if ( primeIconBig )
-     {
-       if ( prime.icon_big ) DestroyIcon(prime.icon_big);
-       prime.icon_big = primeIconBig;
-     }
-
   TCFGLIST2 &list = user_tools;
   
   for ( int n = 0; n < list.size(); n++ )
@@ -450,6 +424,21 @@ void CQuickLaunch::LoadItems(void)
              qlitems.back().Load(cmd.GetPath(),"",list[n].GetParm1());
            }
       }
+
+  // Keep all original quick-launch items in their original order.
+  // Do not resolve game paths, access game files or scan sheets at startup.
+  qlitems.push_back(CQLItem());
+  CQLItem& prime = qlitems.back();
+  lstrcpy(prime.name,"CS2 Prime - ARENA 5x5");
+  lstrcpy(prime.exe,ARENA_CS2_ACTION);
+  prime.arg[0] = 0;
+  prime.icon_small = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
+  prime.icon_big = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
+  if ( !prime.icon_small )
+     prime.icon_small = CopyIcon(LoadIcon(NULL,IDI_APPLICATION));
+  if ( !prime.icon_big )
+     prime.icon_big = CopyIcon(LoadIcon(NULL,IDI_APPLICATION));
+
 }
 
 
