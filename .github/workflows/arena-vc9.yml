@@ -88,9 +88,10 @@ jobs:
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
-          'Unsigned legacy VC9 test. Do not replace your working shell. Test in an isolated VM first. Runtime compatibility has not been verified.' | Set-Content 'vc9-package/README.txt'
+          Copy-Item 'arena-test/UPDATE-THEME.cmd','arena-test/UPDATE-THEME.ps1' 'vc9-package/'
+          'Unsigned VC9 HTML bridge test. Includes UPDATE-THEME.cmd for a unique inline CS2 onclick handler only; no theme files are replaced automatically. Existing appearance is preserved. If no unique handler is found, updater stops without changes. Use a copy of the theme and an isolated test PC or VM. Runtime compatibility is not verified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-Prime-VC9-TEST
+          name: ARENA-CS2-Prime-VC9-HTML-TEST
           path: vc9-package/
           if-no-files-found: error
