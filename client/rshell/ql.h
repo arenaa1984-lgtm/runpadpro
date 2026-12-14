@@ -65,6 +65,7 @@ class CQuickLaunch
 
 void ExecQLItem(void *obj);
 void RunArenaPrime();
+void RunArenaGame(int game);
 
 
 #endif

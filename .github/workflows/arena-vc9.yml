@@ -1,7 +1,7 @@
-name: ARENA CS2 launch menu VC9 x86
+name: ARENA multi-game V6 VC9 x86
 on:
   push:
-    branches: [arena-launch-menu]
+    branches: [arena-multi-game]
     paths: ['.github/workflows/arena-vc9.yml', 'client/rshell/**', 'client/themes_src/arena/**']
   workflow_dispatch:
 permissions:
@@ -88,10 +88,11 @@ jobs:
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
+          Copy-Item 'client/themes_src/arena/arena-cs2.js' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native 3-option CS2 launch menu, original license reservation, manual chooser without timeout. Personal Steam requests the visible Steam window and uses an ordinary configured shortcut or the installed Steam path, subject to Runpad checks. Does not log out or enter credentials automatically. Test all paths on one spare PC. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
+          'ARENA V6: install on a spare PC with working V5. Installer expects original tile order CS2, PUBG, GTA Online, Rust and exact ArenaAccount(1..3) handlers. Backs up EXE, index.html and arena-cs2.js. Games use the existing distinct configured floating-license shortcuts; no account data copied. Personal Steam opens the Steam client, including for Steam edition of GTA Online (Rockstar sign-in may also be required). Runtime unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-LAUNCH-MENU-V5
+          name: ARENA-MULTI-GAME-V6
           path: vc9-package/
           if-no-files-found: error

@@ -69,6 +69,7 @@ class CFloatLic
            const std::vector<int> *list;
            int def_idx;
            int timeout_sec;
+           int arena_game;
           } TLICSELINFO;
 
   public:

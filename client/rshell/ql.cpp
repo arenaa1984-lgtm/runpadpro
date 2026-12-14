@@ -5,6 +5,36 @@
    Never launch a generic CS2 executable or invent a license pool. */
 static const char *ARENA_CS2_ACTION = "arena-internal:cs2-prime";
 
+// Game IDs are fixed; no client-supplied paths or license names.
+struct ArenaGameInfo { LPCWSTR title; LPCWSTR mark; COLORREF accent; };
+static const ArenaGameInfo arenaGames[]={
+  {L"Counter-Strike 2",L"CS2",RGB(255,173,50)},
+  {L"PUBG: BATTLEGROUNDS",L"PUBG",RGB(242,190,52)},
+  {L"GTA Online",L"GTA",RGB(105,205,117)},
+  {L"Rust",L"RUST",RGB(246,113,91)}
+};
+struct ArenaLaunchData { HICON icon; int game; };
+static int ArenaOtherRank(const CShortcut& sh,int game)
+{
+  if(IsStrEmpty(sh.GetFloatLic()))return 0;
+  const char *n=sh.GetName();
+  const char * const aliases[3][10]={
+    {"PUBG","PUBG: BATTLEGROUNDS","PUBG BATTLEGROUNDS","BATTLEGROUNDS","PLAYERUNKNOWN'S BATTLEGROUNDS","PUBG PRIME","PUBG CLUB","PUBG ACCOUNT",NULL,NULL},
+    {"GTA Online","GTA V Online","GTA 5 Online","Grand Theft Auto Online","GTA V","GTA 5","Grand Theft Auto V","GTA ONLINE CLUB",NULL,NULL},
+    {"Rust","Rust Online","Rust Club","Rust Account","Rust Prime",NULL,NULL,NULL,NULL,NULL}
+  };
+  if(game<1||game>3)return 0;
+  for(int k=0;k<10&&aliases[game-1][k];++k)
+    if(!lstrcmpi(n,aliases[game-1][k]))return k<4?3:2;
+  // Accept only recognizable game names with explicit club/account qualifier.
+  BOOL club=StrStrI(n,"club")||StrStrI(n,"prime")||StrStrI(n,"account");
+  if(!club)return 0;
+  if(game==1 && (StrStrI(n,"pubg")||StrStrI(n,"battlegrounds")) && !StrStrI(n,"mobile"))return 1;
+  if(game==2 && (StrStrI(n,"gta online")||StrStrI(n,"gta v")||StrStrI(n,"gta 5")))return 1;
+  if(game==3 && !StrStrI(n,"rustdesk") && StrStrI(n,"rust"))return 1;
+  return 0;
+}
+
 static int ArenaPrimeRank(const CShortcut& sh)
 {
   if ( IsStrEmpty(sh.GetFloatLic()) )
@@ -25,7 +55,7 @@ static int ArenaPrimeRank(const CShortcut& sh)
   return 0;
 }
 
-static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
+static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet,int game=0)
 {
   const CShortcut *found = NULL;
   int best = 0;
@@ -40,7 +70,7 @@ static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
        for ( int k = 0; k < sheet->GetCount(); ++k )
           {
             const CShortcut& sh = (*sheet)[k];
-            int rank = ArenaPrimeRank(sh);
+            int rank = game==0?ArenaPrimeRank(sh):ArenaOtherRank(sh,game);
             if ( rank && dont_show_empty_icons && CRealShortcut(sh).IsEmptyShortcut(det_empty_icons_by_icon_path) )
                continue;
             if ( rank > best )
@@ -84,10 +114,13 @@ static void ArenaMenuText(HDC dc,RECT r,LPCWSTR text,COLORREF color,int weight,i
 static int ArenaMenuPx(HWND w,int h){return ArenaMenuRect(w,0,0,0,h).bottom;}
 static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
 {
-  const COLORREF bg=RGB(17,22,28), muted=RGB(159,173,188), white=RGB(241,244,248), orange=RGB(255,173,50);
+  ArenaLaunchData *data=(ArenaLaunchData*)(msg==WM_INITDIALOG?(HANDLE)lp:GetPropA(w,"ArenaLaunchData"));
+  int game=data?data->game:0;
+  const ArenaGameInfo& info=arenaGames[game];
+  const COLORREF bg=RGB(17,22,28), muted=RGB(159,173,188), white=RGB(241,244,248), orange=info.accent;
   if(msg==WM_INITDIALOG){
-    SetPropA(w,"ArenaLaunchIcon",(HANDLE)lp);
-    SetWindowTextW(GetDlgItem(w,IDC_BUTTON1),L"\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0437\u0430\u043f\u0443\u0441\u043a PRIME");
+    SetPropA(w,"ArenaLaunchData",(HANDLE)lp);
+    SetWindowTextW(GetDlgItem(w,IDC_BUTTON1),game==0?L"\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0437\u0430\u043f\u0443\u0441\u043a PRIME":L"\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0437\u0430\u043f\u0443\u0441\u043a");
     SetWindowTextW(GetDlgItem(w,IDC_BUTTON2),L"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442");
     SetWindowTextW(GetDlgItem(w,IDC_BUTTON3),L"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0441\u0432\u043e\u0439 Steam");
     SetWindowTextW(GetDlgItem(w,IDCANCEL),L"\u0417\u0430\u043a\u0440\u044b\u0442\u044c");
@@ -99,14 +132,14 @@ static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
     ArenaMenuFill(dc,all,bg);
     ArenaMenuFill(dc,ArenaMenuRect(w,0,0,350,82),RGB(26,32,39));
     ArenaMenuFill(dc,ArenaMenuRect(w,0,0,350,2),orange);
-    RECT cover=ArenaMenuRect(w,13,13,78,72);ArenaMenuFill(dc,cover,RGB(246,153,38));
-    HICON icon=(HICON)GetPropA(w,"ArenaLaunchIcon");
+    RECT cover=ArenaMenuRect(w,13,13,78,72);ArenaMenuFill(dc,cover,game==0?RGB(246,153,38):orange);
+    HICON icon=data?data->icon:NULL;
     if(icon){
       int sz=ArenaMenuPx(w,36);
       DrawIconEx(dc,(cover.left+cover.right-sz)/2,(cover.top+cover.bottom-sz)/2,icon,sz,sz,0,NULL,DI_NORMAL);
-    } else ArenaMenuText(dc,cover,L"CS2",RGB(27,28,31),FW_BOLD,ArenaMenuPx(w,18),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    } else ArenaMenuText(dc,cover,info.mark,RGB(27,28,31),FW_BOLD,ArenaMenuPx(w,18),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     ArenaMenuText(dc,ArenaMenuRect(w,88,12,309,23),L"ARENA 5x5 GAMING",muted,FW_BOLD,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
-    ArenaMenuText(dc,ArenaMenuRect(w,88,24,337,45),L"Counter-Strike 2",white,FW_BOLD,ArenaMenuPx(w,16),DT_SINGLELINE|DT_VCENTER);
+    ArenaMenuText(dc,ArenaMenuRect(w,88,24,337,45),info.title,white,FW_BOLD,ArenaMenuPx(w,game==1?12:16),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
     ArenaMenuText(dc,ArenaMenuRect(w,88,46,337,57),L"\u25cf \u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u043f\u0443\u0441\u043a\u0430",RGB(109,222,142),FW_SEMIBOLD,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
     ArenaMenuText(dc,ArenaMenuRect(w,88,59,337,72),L"Steam  /  Multiplayer",muted,FW_NORMAL,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
     ArenaMenuFill(dc,ArenaMenuRect(w,13,240,337,241),RGB(52,62,72));
@@ -119,16 +152,16 @@ static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
     if(!primary&&!close&&id!=IDC_BUTTON2&&id!=IDC_BUTTON3)return FALSE;
     RECT r=d->rcItem;
     COLORREF fill=close?RGB(48,55,65):primary?orange:RGB(37,46,56);
-    if(d->itemState&ODS_SELECTED)fill=primary?RGB(230,140,30):RGB(53,65,77);
+    if(d->itemState&ODS_SELECTED)fill=primary?(game==0?RGB(230,140,30):RGB(GetRValue(orange)*8/10,GetGValue(orange)*8/10,GetBValue(orange)*8/10)):RGB(53,65,77);
     ArenaMenuFill(d->hDC,r,fill);
     if(close){ArenaMenuText(d->hDC,r,L"\u00d7",white,FW_BOLD,ArenaMenuPx(w,14),DT_CENTER|DT_VCENTER|DT_SINGLELINE);return TRUE;}
     int pad=ArenaMenuPx(w,9), h=r.bottom-r.top;
     RECT icon=r;icon.left+=pad;icon.right=icon.left+ArenaMenuPx(w,23);icon.top+=h/4;icon.bottom-=h/4;
-    ArenaMenuFill(d->hDC,icon,primary?RGB(228,140,25):RGB(54,64,76));
+    ArenaMenuFill(d->hDC,icon,primary?(game==0?RGB(228,140,25):RGB(GetRValue(orange)*8/10,GetGValue(orange)*8/10,GetBValue(orange)*8/10)):RGB(54,64,76));
     LPCWSTR mark=primary?L"\u25b6":id==IDC_BUTTON2?L"P":L"S";
     ArenaMenuText(d->hDC,icon,mark,primary?RGB(28,24,17):orange,FW_BOLD,ArenaMenuPx(w,13),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-    LPCWSTR title=primary?L"\u0411\u042b\u0421\u0422\u0420\u042b\u0419 \u0417\u0410\u041f\u0423\u0421\u041a PRIME":id==IDC_BUTTON2?L"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442":L"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0441\u0432\u043e\u0439 Steam";
-    LPCWSTR sub=primary?L"\u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0432\u044b\u0431\u043e\u0440 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430":id==IDC_BUTTON2?L"\u0420\u0443\u0447\u043d\u043e\u0439 \u0432\u044b\u0431\u043e\u0440 PRIME":L"\u0418\u0433\u0440\u0430\u0442\u044c \u043d\u0430 \u043b\u0438\u0447\u043d\u043e\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435";
+    LPCWSTR title=primary?(game==0?L"\u0411\u042b\u0421\u0422\u0420\u042b\u0419 \u0417\u0410\u041f\u0423\u0421\u041a PRIME":L"\u0411\u042b\u0421\u0422\u0420\u042b\u0419 \u0417\u0410\u041f\u0423\u0421\u041a"):id==IDC_BUTTON2?L"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442":L"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0441\u0432\u043e\u0439 Steam";
+    LPCWSTR sub=primary?L"\u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0432\u044b\u0431\u043e\u0440 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430":id==IDC_BUTTON2?(game==0?L"\u0420\u0443\u0447\u043d\u043e\u0439 \u0432\u044b\u0431\u043e\u0440 PRIME":L"\u0420\u0443\u0447\u043d\u043e\u0439 \u0432\u044b\u0431\u043e\u0440 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430"):L"\u0418\u0433\u0440\u0430\u0442\u044c \u043d\u0430 \u043b\u0438\u0447\u043d\u043e\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435";
     RECT tx=r;tx.left=icon.right+pad;tx.right-=ArenaMenuPx(w,18);tx.top+=h/9;tx.bottom=r.top+h/2+2;
     ArenaMenuText(d->hDC,tx,title,primary?RGB(26,23,18):white,FW_BOLD,ArenaMenuPx(w,11),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
     tx.top=r.top+h/2;tx.bottom=r.bottom-h/9;
@@ -143,7 +176,7 @@ static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
     if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
   }
   if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
-  if(msg==WM_NCDESTROY)RemovePropA(w,"ArenaLaunchIcon");
+  if(msg==WM_NCDESTROY)RemovePropA(w,"ArenaLaunchData");
   return FALSE;
 }
 // The personal route never uses a floating license, password, launch script or
@@ -229,15 +262,16 @@ static void ArenaRunPersonalSteam()
   RunProgram(&personal,FALSE,NULL,FALSE,3);
 }
 
-void RunArenaPrime()
+void RunArenaGame(int game)
 {
+  if(game<0||game>3)return;
   const CSheet *sheet = NULL;
-  const CShortcut *sh = FindArenaPrimeShortcut(&sheet);
+  const CShortcut *sh = FindArenaPrimeShortcut(&sheet,game);
   if ( !sh )
      {
        MessageBoxW(GetMainWnd(),
-         L"No unique enabled CS2 Prime shortcut with a configured floating license was found. In Runpad settings, name the licensed game shortcut CS2 Prime. If its section has access rules, open that section first.",
-         L"ARENA 5x5 - CS2 Prime",MB_OK | MB_ICONINFORMATION);
+         game==0?L"No unique enabled CS2 Prime shortcut with a configured floating license was found. In Runpad settings, name the licensed game shortcut CS2 Prime. If its section has access rules, open that section first.":L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u0438\u0433\u0440\u044b \u0441 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0435\u0439. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e\u0441\u0442\u044c \u0440\u0430\u0437\u0434\u0435\u043b\u0430 \u0432 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 Runpad.",
+         arenaGames[game].title,MB_OK | MB_ICONINFORMATION);
        return;
      }
   static BOOL choosing=FALSE;
@@ -247,16 +281,20 @@ void RunArenaPrime()
   HICON icon=NULL;
   if(!IsStrEmpty(r.GetIconPath())&&!IsPictureFile(r.GetIconPath()))
      ExtractIconEx(r.GetIconPath(),r.GetIconIdx(),&icon,NULL,1);
-  int choice=(int)DialogBoxParamW(our_instance,MAKEINTRESOURCEW(IDD_ARENA_LAUNCH),GetMainWnd(),ArenaLaunchProc,(LPARAM)icon);
+  ArenaLaunchData data={icon,game};
+  int choice=(int)DialogBoxParamW(our_instance,MAKEINTRESOURCEW(IDD_ARENA_LAUNCH),GetMainWnd(),ArenaLaunchProc,(LPARAM)&data);
   if(icon)DestroyIcon(icon);
   // Resolve again after the modal dialog, since the shell may refresh its configuration.
   if(choice==IDC_BUTTON3)ArenaRunPersonalSteam();
   else if(choice==IDC_BUTTON1||choice==IDC_BUTTON2){
-    sheet=NULL;sh=FindArenaPrimeShortcut(&sheet);
-    if(sh)RunProgram(sh,FALSE,sheet,TRUE,choice==IDC_BUTTON1?2:TRUE);
+    sheet=NULL;sh=FindArenaPrimeShortcut(&sheet,game);
+    int mode=game==0?(choice==IDC_BUTTON1?2:1):(2+game*2+(choice==IDC_BUTTON2?1:0));
+    if(sh)RunProgram(sh,FALSE,sheet,TRUE,mode);
   }
   choosing=FALSE;
 }
+
+void RunArenaPrime(){RunArenaGame(0);}
 
 
 

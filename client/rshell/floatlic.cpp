@@ -484,6 +484,7 @@ void CFloatLic::_Add(CFloatLicSingle *i)
 CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,BOOL arena_prime)
 {
   CFloatLicSingle *item = NULL;
+  const BOOL quick=arena_prime==2||arena_prime==4||arena_prime==6||arena_prime==8;
 
   if ( !IsStrEmpty(serverpath) && !IsStrEmpty(envname) )
      {
@@ -539,7 +540,7 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                         {
                                           char s[MAX_PATH];
                                           sprintf(s,LS(3242),idx);
-                                          if ( arena_prime==2 || b_do_not_promt || ConfirmYESNO(s) )
+                                          if ( quick || b_do_not_promt || ConfirmYESNO(s) )
                                              {
                                                item = new CFloatLicSingle(envname,m_lics[idx].second.c_str(),m_licname.c_str(),idx,m_exelist.c_str(),b_is_steam,m_server.c_str(),m_exedelayload);
                                                item->SendServerBusyRequest(STD_LIC_BUSY_TIMEOUT_SEC);
@@ -569,8 +570,9 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                      i.list = &freelics;
                                      i.def_idx = rand() % freelics.size();  // select random by default
                                      i.timeout_sec = arena_prime ? -1 : 6;
+                                     i.arena_game = arena_prime>=4?(arena_prime-2)/2:0;
 
-                                     int sel_idx =  (arena_prime==2 || (!arena_prime && b_do_not_promt)) ? i.def_idx :
+                                     int sel_idx =  (quick || (!arena_prime && b_do_not_promt)) ? i.def_idx :
                                                         DialogBoxParam(our_instance,MAKEINTRESOURCE(arena_prime?IDD_ARENA_LICSELECT:IDD_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
 
                                      if ( sel_idx >= 0 && sel_idx < freelics.size() )
@@ -750,6 +752,8 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
      {
        TLICSELINFO *i=(TLICSELINFO*)lParam;
        SetPropA(hwnd,"_info",(HANDLE)i);
+       static const LPCWSTR titles[]={L"ARENA 5x5 | CS2 PRIME",L"ARENA 5x5 | PUBG",L"ARENA 5x5 | GTA ONLINE",L"ARENA 5x5 | RUST"};
+       SetWindowTextW(hwnd,titles[i->arena_game]);
        HWND list=GetDlgItem(hwnd,IDC_COMBO1);
        SendMessage(list,LB_SETITEMHEIGHT,0,ArenaPixels(hwnd,35));
        for ( int n=0;n<(int)i->list->size();++n )
@@ -770,6 +774,11 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
      }
 
   TLICSELINFO *i=(TLICSELINFO*)GetPropA(hwnd,"_info");
+  int game=i?i->arena_game:0;
+  static const COLORREF accents[]={RGB(250,161,55),RGB(242,190,52),RGB(105,205,117),RGB(246,113,91)};
+  static const LPCWSTR headers[]={L"CS2 PRIME ACCOUNTS",L"PUBG ACCOUNTS",L"GTA ONLINE ACCOUNTS",L"RUST ACCOUNTS"};
+  static const LPCWSTR prefixes[]={L"PRIME",L"PUBG",L"GTA",L"RUST"};
+  COLORREF accentColor=accents[game];
   if ( message==WM_MEASUREITEM )
      {
        MEASUREITEMSTRUCT *m=(MEASUREITEMSTRUCT*)lParam;
@@ -790,7 +799,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        RECT banner=ArenaRect(hwnd,0,0,306,48);
        ArenaFill(dc,banner,RGB(36,41,48));
        RECT accent=ArenaRect(hwnd,0,0,4,48);
-       ArenaFill(dc,accent,ARENA_ORANGE);
+       ArenaFill(dc,accent,accentColor);
        RECT slash=ArenaRect(hwnd,253,0,306,48);
        POINT poly[4]={{slash.left+ArenaPixels(hwnd,12),slash.top},{slash.right,slash.top},
                       {slash.right,slash.bottom},{slash.left,slash.bottom}};
@@ -799,7 +808,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        HGDIOBJ ob=SelectObject(dc,brush),op=SelectObject(dc,pen);
        Polygon(dc,poly,4);
        SelectObject(dc,ob); SelectObject(dc,op); DeleteObject(brush); DeleteObject(pen);
-       ArenaText(dc,ArenaRect(hwnd,12,5,248,28),L"CS2 PRIME ACCOUNTS",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER);
+       ArenaText(dc,ArenaRect(hwnd,12,5,248,28),headers[game],accentColor,FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER);
        ArenaText(dc,ArenaRect(hwnd,13,28,246,44),L"ARENA 5x5  /  CLUB ACCOUNTS",RGB(200,206,215),FW_SEMIBOLD,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
        WCHAR status[96];
        wsprintfW(status,L"\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: %d",i?(int)i->list->size():0);
@@ -819,21 +828,21 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
             BOOL selected=(d->itemState&ODS_SELECTED)!=0;
             ArenaFill(d->hDC,r,selected?RGB(65,49,33):RGB(39,44,52));
             RECT stripe=r; stripe.right=stripe.left+ArenaPixels(hwnd,2);
-            ArenaFill(d->hDC,stripe,selected?ARENA_ORANGE:RGB(55,65,73));
+            ArenaFill(d->hDC,stripe,selected?accentColor:RGB(55,65,73));
             int pad=ArenaPixels(hwnd,8);
             int h=d->rcItem.bottom-d->rcItem.top;
             RECT icon=r; icon.left+=pad; icon.right=icon.left+h/2;
             icon.top+=h/4; icon.bottom=icon.top+h/2;
             ArenaFill(d->hDC,icon,RGB(91,61,34));
-            ArenaText(d->hDC,icon,L"P",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,10),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            ArenaText(d->hDC,icon,game==0?L"P":L"A",accentColor,FW_BOLD,ArenaPixels(hwnd,10),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
             RECT label=r; label.left=icon.right+pad; label.right=ArenaPlayRect(d->rcItem).left-pad;
             label.top+=h/10; label.bottom=r.top+h/2;
-            WCHAR name[64]; wsprintfW(name,L"PRIME ACCOUNT #%02d",(*i->list)[d->itemID]);
+            WCHAR name[64]; wsprintfW(name,L"%s ACCOUNT #%02d",prefixes[game],(*i->list)[d->itemID]);
             ArenaText(d->hDC,label,name,RGB(246,247,249),FW_BOLD,ArenaPixels(hwnd,10),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
             label.top=r.top+h/2; label.bottom=r.bottom;
             ArenaText(d->hDC,label,L"\u0414\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0434\u043b\u044f \u0438\u0433\u0440\u044b",ARENA_GREEN,FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
             RECT play=ArenaPlayRect(d->rcItem);
-            ArenaFill(d->hDC,play,ARENA_ORANGE);
+            ArenaFill(d->hDC,play,accentColor);
             ArenaText(d->hDC,play,L"\u0418\u0433\u0440\u0430\u0442\u044c",RGB(23,23,23),FW_BOLD,ArenaPixels(hwnd,9),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
             if ( d->itemState&ODS_FOCUS ) { RECT focus=r; InflateRect(&focus,-3,-3); DrawFocusRect(d->hDC,&focus); }
             return TRUE;
@@ -841,7 +850,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        if ( d->CtlID==IDOK || d->CtlID==IDCANCEL )
           {
             BOOL primary=d->CtlID==IDOK;
-            COLORREF color=primary?ARENA_ORANGE:RGB(47,53,62);
+            COLORREF color=primary?accentColor:RGB(47,53,62);
             if ( d->itemState&ODS_SELECTED ) color=primary?RGB(218,126,34):RGB(60,66,76);
             ArenaFill(d->hDC,d->rcItem,color);
             WCHAR label[100];

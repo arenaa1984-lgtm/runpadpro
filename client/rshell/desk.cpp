@@ -192,6 +192,12 @@ static void __cdecl D_DoShellExec(const char *_exe,const char *args)
        return;
      }
 
+  if(_exe && (!lstrcmpi(_exe,"arena-internal:pubg")||!lstrcmpi(_exe,"arena-internal:gta-online")||!lstrcmpi(_exe,"arena-internal:rust")))
+     {
+       if(IsStrEmpty(args))RunArenaGame(!lstrcmpi(_exe,"arena-internal:pubg")?1:!lstrcmpi(_exe,"arena-internal:gta-online")?2:3);
+       return;
+     }
+
   if ( !IsStrEmpty(_exe) )
      {
        if ( PathIsURL(_exe) )

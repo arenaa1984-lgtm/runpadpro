@@ -19,3 +19,16 @@ function ArenaPrime() {
     }
     return false;
 }
+
+// Native launch routes for the other three tiles. IE7-compatible.
+function ArenaGame(game) {
+    if (arenaShaded || !arenaHost) return false;
+    var actions = ['','arena-internal:pubg','arena-internal:gta-online','arena-internal:rust'];
+    if (game < 1 || game > 3) return false;
+    var now = new Date().getTime();
+    if (now - arenaPrimeLastClick < 6000) return false;
+    arenaPrimeLastClick = now;
+    try { ArenaClose(); window.external.doShellExec(actions[game]); }
+    catch (e) { arenaPrimeLastClick = 0; return ArenaPrimeError('Native game launch failed.'); }
+    return false;
+}
