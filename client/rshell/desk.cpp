@@ -198,6 +198,22 @@ static void __cdecl D_DoShellExec(const char *_exe,const char *args)
        return;
      }
 
+  // ARENA 2.0 desktop: fixed actions, no arbitrary arguments.
+  static const char *games[]={"cs2","pubg","gta","rust"};
+  static const char *modes[]={"quick","manual","personal"};
+  static const int choices[]={IDC_BUTTON1,IDC_BUTTON2,IDC_BUTTON3};
+  if(_exe && StrStrI(_exe,"arena2:")==_exe){
+    if(!IsStrEmpty(args)||D_IsPageShaded())return;
+    char command[80];
+    for(int g=0;g<4;++g)for(int m=0;m<3;++m){
+      wsprintf(command,"arena2:%s-%s",games[g],modes[m]);
+      if(!lstrcmpi(_exe,command)){RunArenaGameMode(g,choices[m]);return;}
+    }
+    static const char *tools[]={"arena2:steam","arena2:discord","arena2:faceit","arena2:telegram","arena2:browser","arena2:kaz","arena2:fre"};
+    for(int t=0;t<7;++t)if(!lstrcmpi(_exe,tools[t])){RunArenaDesktopTool(t);return;}
+    return;
+  }
+
   if ( !IsStrEmpty(_exe) )
      {
        if ( PathIsURL(_exe) )

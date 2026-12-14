@@ -312,8 +312,9 @@ static void ArenaRunPersonalSteam()
   RunProgram(&personal,FALSE,NULL,FALSE,3);
 }
 
-void RunArenaGame(int game)
+void RunArenaGameMode(int game,int requested)
 {
+  if(requested!=0&&requested!=IDC_BUTTON1&&requested!=IDC_BUTTON2&&requested!=IDC_BUTTON3)return;
   if(game<0||game>3)return;
   const CSheet *sheet = NULL;
   const CShortcut *sh = FindArenaPrimeShortcut(&sheet,game);
@@ -328,13 +329,16 @@ void RunArenaGame(int game)
   static BOOL choosing=FALSE;
   if(choosing)return;
   choosing=TRUE;
-  CRealShortcut r(*sh);
-  HICON icon=NULL;
-  if(!IsStrEmpty(r.GetIconPath())&&!IsPictureFile(r.GetIconPath()))
-     ExtractIconEx(r.GetIconPath(),r.GetIconIdx(),&icon,NULL,1);
-  ArenaLaunchData data={icon,game};
-  int choice=(int)DialogBoxParamW(our_instance,MAKEINTRESOURCEW(IDD_ARENA_LAUNCH),GetMainWnd(),ArenaLaunchProc,(LPARAM)&data);
-  if(icon)DestroyIcon(icon);
+  int choice=requested;
+  if(!choice){
+    CRealShortcut r(*sh);
+    HICON icon=NULL;
+    if(!IsStrEmpty(r.GetIconPath())&&!IsPictureFile(r.GetIconPath()))
+       ExtractIconEx(r.GetIconPath(),r.GetIconIdx(),&icon,NULL,1);
+    ArenaLaunchData data={icon,game};
+    choice=(int)DialogBoxParamW(our_instance,MAKEINTRESOURCEW(IDD_ARENA_LAUNCH),GetMainWnd(),ArenaLaunchProc,(LPARAM)&data);
+    if(icon)DestroyIcon(icon);
+  }
   // Resolve again after the modal dialog, since the shell may refresh its configuration.
   if(choice==IDC_BUTTON3)ArenaRunPersonalSteam();
   else if(choice==IDC_BUTTON1||choice==IDC_BUTTON2){
@@ -345,7 +349,54 @@ void RunArenaGame(int game)
   choosing=FALSE;
 }
 
+void RunArenaGame(int game){RunArenaGameMode(game,0);}
 void RunArenaPrime(){RunArenaGame(0);}
+
+// Fixed, administrator-configured shortcuts only. Never execute a path supplied by HTML.
+static BOOL ArenaToolName(const char *name,int tool)
+{
+  WCHAR n[256]={0};
+  if(!MultiByteToWideChar(CP_ACP,0,name,-1,n,256))return FALSE;
+  switch(tool){
+    case 1:return !lstrcmpiW(n,L"Discord");
+    case 2:return !lstrcmpiW(n,L"FACEIT")||!lstrcmpiW(n,L"FACEIT AC")||!lstrcmpiW(n,L"FACEIT Anti-Cheat");
+    case 3:return !lstrcmpiW(n,L"Telegram");
+    case 4:return !lstrcmpiW(n,L"Chrome")||!lstrcmpiW(n,L"Google Chrome")||!lstrcmpiW(n,L"\u0411\u0440\u0430\u0443\u0437\u0435\u0440")||!lstrcmpiW(n,L"Browser");
+    case 5:return !lstrcmpiW(n,L"\u041a\u0430\u0437\u0430\u0445\u0442\u0435\u043b\u0435\u043a\u043e\u043c")||!lstrcmpiW(n,L"Kazakhtelecom")||!lstrcmpiW(n,L"ARENA KAZ");
+    case 6:return !lstrcmpiW(n,L"Freedom")||!lstrcmpiW(n,L"ARENA FRE");
+  }
+  return FALSE;
+}
+void RunArenaDesktopTool(int tool)
+{
+  if(tool==0){ArenaRunPersonalSteam();return;}
+  if(tool<1||tool>6)return;
+  const CShortcut *found=NULL;const CSheet *foundSheet=NULL;
+  int count=0;
+  for(int n=0;n<g_content.GetCount();++n){
+    const CSheet *sheet=&g_content[n];
+    if(!sheet->IsCurrentlyEnabled()||(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()))continue;
+    for(int k=0;k<sheet->GetCount();++k){
+      const CShortcut& sh=(*sheet)[k];
+      if(!ArenaToolName(sh.GetName(),tool)||!IsStrEmpty(sh.GetFloatLic()))continue;
+      if(dont_show_empty_icons&&CRealShortcut(sh).IsEmptyShortcut(det_empty_icons_by_icon_path))continue;
+      found=&sh;foundSheet=sheet;++count;
+    }
+  }
+  if(count==1){RunProgram(found,FALSE,foundSheet,FALSE);return;}
+  if(!count){
+    TCFGLIST2& list=user_tools;char path[MAX_PATH]="";int matches=0;
+    for(int n=0;n<list.size();++n){
+      if(!list[n].IsActive()||!ArenaToolName(list[n].GetParm1(),tool))continue;
+      CPathExpander p(list[n].GetParm2());
+      if(!IsFileExist(p.GetPath()))continue;
+      lstrcpyn(path,p.GetPath(),MAX_PATH);++matches;
+    }
+    if(matches==1){CShortcut sh("ARENA",path,"");RunProgram(&sh,FALSE,NULL,FALSE);return;}
+  }
+  MessageBoxW(GetMainWnd(),tool>=5?L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u0435\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430. \u0410\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440 \u043c\u043e\u0436\u0435\u0442 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0439 BAT \u0432 Runpad \u043f\u043e\u0434 \u0438\u043c\u0435\u043d\u0435\u043c ARENA KAZ \u0438\u043b\u0438 ARENA FRE.":L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u0435\u0434\u0438\u043d\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f. \u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u043d\u0443\u0436\u043d\u044b\u0439 \u0440\u0430\u0437\u0434\u0435\u043b Runpad \u0438\u043b\u0438 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u0442\u0435 \u044f\u0440\u043b\u044b\u043a.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+}
+
 
 
 
