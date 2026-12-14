@@ -317,6 +317,78 @@ static const struct {
 
 
 // ABI is plain C, same x86 cdecl on VC9 and modern MSVC.
+// A catalog is a snapshot of the original enabled Runpad shortcuts.
+// Only names and groups cross the bridge. No paths, args or account data.
+struct Arena31Entry {
+  int sheet,shortcut;
+  const CSheet* sheetPtr;
+  const CShortcut* shortcutPtr;
+  std::string sheetName,name,path,args;
+};
+static std::vector<Arena31Entry> arena31Entries;
+static unsigned long arena31Epoch=0;
+static std::wstring arena31Json;
+static void Arena31Quote(std::wstring& out,const char* value){
+  int n=MultiByteToWideChar(CP_ACP,0,value,-1,NULL,0);
+  std::wstring w;
+  if(n>1){w.resize(n);MultiByteToWideChar(CP_ACP,0,value,-1,&w[0],n);w.resize(n-1);}
+  out+=L'"';
+  for(size_t i=0;i<w.size();++i){
+    WCHAR c=w[i];
+    if(c==L'\\'||c==L'"'){out+=L'\\';out+=c;}
+    else if(c<32||c==0x2028||c==0x2029){WCHAR b[8];wsprintfW(b,L"\\u%04x",(unsigned)c);out+=b;}
+    else out+=c;
+  }
+  out+=L'"';
+}
+static BOOL Arena31Visible(const CShortcut& sh){
+  CRealShortcut r(sh);
+  return !IsStrEmpty(r.GetName())&&(PathIsURL(r.GetExePath())||!dont_show_empty_icons||!r.IsEmptyShortcut(det_empty_icons_by_icon_path));
+}
+static void Arena31Clear(){arena31Entries.clear();++arena31Epoch;}
+static const WCHAR* __cdecl Arena31Catalog(int index){
+  Arena31Clear();
+  WCHAR num[32];wsprintfW(num,L"%lu",arena31Epoch);
+  arena31Json=L"{\"catalog\":true,\"epoch\":";arena31Json+=num;
+  arena31Json+=L",\"native\":false,\"items\":[";
+  int found=-1,enabled=0;
+  SYSTEMTIME st;GetLocalTime(&st);
+  for(int n=0;n<g_content.GetCount();++n){
+    if(!g_content[n].IsCurrentlyEnabled(&st))continue;
+    if(enabled++==index){found=n;break;}
+  }
+  if(found<0){arena31Json+=L"]}";return arena31Json.c_str();}
+  const CSheet* sheet=&g_content[found];
+  if(!IsStrEmpty(sheet->GetRulesPath())){arena31Json=L"{\"catalog\":true,\"native\":true,\"items\":[]}";return arena31Json.c_str();}
+  for(int k=0;k<sheet->GetCount()&&arena31Entries.size()<1000;++k){
+    const CShortcut& sh=(*sheet)[k];
+    if(!Arena31Visible(sh))continue;
+    Arena31Entry e;e.sheet=found;e.shortcut=k;e.sheetPtr=sheet;e.shortcutPtr=&sh;
+    e.sheetName=sheet->GetName();e.name=sh.GetName();e.path=sh.GetExePath();e.args=sh.GetArg();
+    if(!arena31Entries.empty())arena31Json+=L",";
+    wsprintfW(num,L"%u",(unsigned)arena31Entries.size());
+    arena31Json+=L"{\"id\":";arena31Json+=num;arena31Json+=L",\"name\":";
+    Arena31Quote(arena31Json,sh.GetName());arena31Json+=L",\"group\":";
+    Arena31Quote(arena31Json,sh.GetGroup());arena31Json+=L",\"club\":";
+    arena31Json+=IsStrEmpty(sh.GetFloatLic())?L"false":L"true";arena31Json+=L"}";
+    arena31Entries.push_back(e);
+  }
+  arena31Json+=L"]}";return arena31Json.c_str();
+}
+static BOOL __cdecl Arena31Launch(unsigned long epoch,int idx){
+  if(epoch!=arena31Epoch||idx<0||idx>=(int)arena31Entries.size())return FALSE;
+  Arena31Entry e=arena31Entries[idx];Arena31Clear();
+  if(e.sheet<0||e.sheet>=g_content.GetCount())return FALSE;
+  const CSheet* sheet=&g_content[e.sheet];
+  if(sheet!=e.sheetPtr||e.sheetName!=sheet->GetName()||!sheet->IsCurrentlyEnabled()||!IsStrEmpty(sheet->GetRulesPath()))return FALSE;
+  if(e.shortcut<0||e.shortcut>=sheet->GetCount())return FALSE;
+  const CShortcut& sh=(*sheet)[e.shortcut];
+  if(&sh!=e.shortcutPtr||e.name!=sh.GetName()||e.path!=sh.GetExePath()||e.args!=sh.GetArg()||!Arena31Visible(sh))return FALSE;
+  // Identical launch entry point to CSheetWindow::ExecShortcut.
+  RunProgram(&sh,FALSE,sheet,TRUE);
+  return TRUE;
+}
+
 struct Arena30Host {
   int (__cdecl *count)();
   const char* (__cdecl *sheet)(int);
@@ -327,6 +399,8 @@ struct Arena30Host {
   void (__cdecl *action)(const char*,const char*);
   void (__cdecl *select)(int,BOOL);
   void (__cdecl *mouse)();
+  const WCHAR* (__cdecl *catalog)(int);
+  BOOL (__cdecl *launch)(unsigned long,int);
 };
 static BOOL __cdecl Arena30Blocked(){
   HWND w=GetActiveSheetWindowHandle();
@@ -334,13 +408,13 @@ static BOOL __cdecl Arena30Blocked(){
 }
 static const Arena30Host arena30host={
   D_GetNumSheets,D_GetSheetName,D_GetMachineDesc,D_GetMachineLoc,D_GetStatusString,
-  Arena30Blocked,D_DoShellExec,D_SetSheetActive,D_OnMouseDown
+  Arena30Blocked,D_DoShellExec,D_SetSheetActive,D_OnMouseDown,Arena31Catalog,Arena31Launch
 };
 typedef BOOL (__cdecl *Arena30StartFn)(HWND,const WCHAR*,const Arena30Host*);
 typedef void (__cdecl *Arena30StopFn)();
 static HMODULE arena30module=NULL;
 static Arena30StopFn arena30stop=NULL;
-static void Arena30Stop(){if(arena30stop)arena30stop();}
+static void Arena30Stop(){Arena31Clear();if(arena30stop)arena30stop();}
 static void Arena30Log(const char* stage,HRESULT hr=0){
   WCHAR file[MAX_PATH]={0};
   DWORD n=GetTempPathW(MAX_PATH,file);
@@ -378,8 +452,8 @@ static void Arena30Start(HWND parent){
   if(!length||length>=MAX_PATH||lstrcmpiW(resolved,expected)){Arena30Log("configured theme differs from installed ARENA theme");return;}
   if(!arena30module)arena30module=LoadLibraryW(dll);
   if(!arena30module){Arena30Log("LoadLibrary failed",GetLastError());return;}
-  Arena30StartFn start=(Arena30StartFn)GetProcAddress(arena30module,"Arena30Start");
-  arena30stop=(Arena30StopFn)GetProcAddress(arena30module,"Arena30Stop");
+  Arena30StartFn start=(Arena30StartFn)GetProcAddress(arena30module,"Arena31Start");
+  arena30stop=(Arena30StopFn)GetProcAddress(arena30module,"Arena31Stop");
   if(start&&arena30stop){Arena30Log("DLL loaded");BOOL ok=start(parent,page,&arena30host);Arena30Log(ok?"async init requested":"DLL start failed");}
   else Arena30Log("DLL exports missing",GetLastError());
   // Keep DLL resident for outstanding asynchronous COM callbacks.

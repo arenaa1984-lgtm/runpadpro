@@ -15,6 +15,7 @@ struct Host {
  const char* (__cdecl *machine)(); const char* (__cdecl *location)(); const char* (__cdecl *status)();
  BOOL (__cdecl *blocked)(); void (__cdecl *action)(const char*,const char*);
  void (__cdecl *select)(int,BOOL); void (__cdecl *mouse)();
+ const WCHAR* (__cdecl *catalog)(int); BOOL (__cdecl *launch)(unsigned long,int);
 };
 static const wchar_t* URL=L"https://arena-local.invalid/a30.html";
 static const wchar_t* ORIGIN=L"https://arena-local.invalid/";
@@ -92,7 +93,18 @@ static LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
    auto cmd=std::move(s->pending);s->pending.clear();
    if(s->ready&&!s->busy&&IsWindowVisible(w)&&!s->host.blocked()&&!cmd.empty()){
     s->busy=true;s->host.mouse();
-    if(prefix(cmd,L"sheet:")){
+    if(prefix(cmd,L"catalog:")){
+     wchar_t* end=nullptr;long k=wcstol(cmd.c_str()+8,&end,10);
+     if(end&&!*end&&k>=0&&k<s->host.count())s->web->PostWebMessageAsJson(s->host.catalog((int)k));
+    }else if(prefix(cmd,L"launch:")){
+     wchar_t* end=nullptr;unsigned long epoch=wcstoul(cmd.c_str()+7,&end,10);
+     if(end&&*end==L':'){wchar_t* tail=nullptr;long idx=wcstol(end+1,&tail,10);
+      if(tail&&!*tail&&idx>=0&&idx<1000){
+       BOOL ok=s->host.launch(epoch,(int)idx);
+       if(!s->dead&&s->web)s->web->PostWebMessageAsJson(ok?L"{\"launched\":true}":L"{\"launched\":false}");
+      }
+     }
+    }else if(prefix(cmd,L"sheet:")){
      wchar_t* end=nullptr;long k=wcstol(cmd.c_str()+6,&end,10);
      if(end&&!*end&&k>=0&&k<s->host.count())s->host.select((int)k,TRUE);
     }else if(allowed(cmd)){
@@ -116,9 +128,12 @@ static const wchar_t* JS=LR"JS(
   get isPageShaded(){return s.blocked;},
   getSheetName:i=>s.sheets[i]||'',
   setSheetActive:(i,on)=>{if(on&&Number.isInteger(i))send('sheet:'+i);},
-  doShellExec:x=>send(String(x))
+  doShellExec:x=>send(String(x)),
+  catalog:i=>send('catalog:'+i),
+  launch:(epoch,i)=>send('launch:'+epoch+':'+i)
  };
  chrome.webview.addEventListener('message',e=>{
+  if(e.data.catalog===true||typeof e.data.launched==='boolean'){if(typeof window.Arena31Message==='function')window.Arena31Message(e.data);return;}
   s=e.data;
   if(typeof txt==='function'){txt('machine',s.machine+' '+s.location);OnStatusStringChanged();OnPageShaded();}
  });
@@ -128,7 +143,7 @@ static const wchar_t* JS=LR"JS(
  document.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.key==='F12')e.preventDefault();});
 })();
 )JS";
-extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h){
+extern "C" BOOL __cdecl Arena31Start(HWND parent,const WCHAR* page,const Host* h){
  shutdown();
  if(!parent||!page||!h)return FALSE;
  HRESULT hr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
@@ -180,7 +195,7 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
      return S_OK;
     }
     if(!s->ready||s->busy||!s->pending.empty()||!IsWindowVisible(s->win)||s->host.blocked())return S_OK;
-    if(!allowed(cmd)&&!prefix(cmd,L"sheet:"))return S_OK;
+    if(!allowed(cmd)&&!prefix(cmd,L"sheet:")&&!prefix(cmd,L"catalog:")&&!prefix(cmd,L"launch:"))return S_OK;
     if(cmd.size()>2048||GetTickCount64()-s->last<500)return S_OK;
     s->last=GetTickCount64();s->pending=cmd;PostMessage(s->win,RUN,0,0);return S_OK;
    }).Get(),&token);
@@ -195,5 +210,5 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
  }).Get());
  if(FAILED(hr)){log("environment request failed",hr);shutdown();return FALSE;}log("environment requested");return TRUE;
 }
-extern "C" void __cdecl Arena30Stop(){shutdown();}
+extern "C" void __cdecl Arena31Stop(){shutdown();}
 BOOL WINAPI DllMain(HINSTANCE h,DWORD reason,LPVOID){if(reason==DLL_PROCESS_ATTACH){instance=h;DisableThreadLibraryCalls(h);}return TRUE;}

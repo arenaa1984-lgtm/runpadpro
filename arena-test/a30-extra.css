@@ -14,3 +14,20 @@ button:active{transform:scale(.965)}
 @keyframes arena-enter{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes arena-slide{from{opacity:.25;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.a31catalog{position:absolute;inset:0;z-index:20;background:linear-gradient(150deg,#151a22,#090d14 70%);border:1px solid #3a414d;border-radius:12px;padding:16px;display:flex;flex-direction:column;overflow:hidden;color:#fff;animation:arena-enter .22s ease}
+.a31catalog[hidden]{display:none}
+.a31head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.a31head h2{font-size:clamp(18px,1.6vw,30px);margin:5px 0 0}.a31head small{color:#f46670;letter-spacing:2px}
+.a31head button,.a31tools button,#a31Tabs button{padding:9px 12px;min-height:34px;white-space:normal}
+#a31Tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;max-height:108px;overflow:auto}
+#a31Tabs button.current{background:#731c2c;border-color:#ff384c}
+.a31tools{display:flex;gap:8px;align-items:center}
+#a31Search{flex:1;min-width:0;padding:10px;border:1px solid #46505e;background:#111822;color:white;border-radius:6px}
+#a31Note{color:#a9b9cc;padding:10px 0;font-size:13px}
+#a31Grid{flex:1;overflow:auto;display:grid;align-content:start;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;padding:5px}
+.a31tile{min-height:106px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px;background:linear-gradient(155deg,#26313d,#111820);border:1px solid #414b59;overflow:hidden;text-align:center;white-space:normal}
+.a31tile strong{font-size:14px;overflow-wrap:anywhere}.a31tile small{color:#9aafc4;max-width:100%;overflow-wrap:anywhere}
+.a31tile:hover{transform:translateY(-2px);border-color:#ef5360;box-shadow:0 0 12px #862634}
+.a31mark{display:grid;place-items:center;width:38px;height:38px;border-radius:9px;background:linear-gradient(145deg,#bd2139,#4d1625);color:white;font-size:18px;font-weight:800}
+.a31badge{display:block;color:#67e795;font-size:10px;font-weight:bold;white-space:nowrap}
