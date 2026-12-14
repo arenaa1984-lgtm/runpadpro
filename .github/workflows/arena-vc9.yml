@@ -87,7 +87,7 @@ jobs:
           nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory "%RUNNER_TEMP%\arena-nuget" -NonInteractive
           if errorlevel 1 exit /b 1
           set "WV=%RUNNER_TEMP%\arena-nuget\Microsoft.Web.WebView2.1.0.2903.40\build\native"
-          for /f "usebackq delims=" %%i in ("%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath) do set "VS=%%i"
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
           if not defined VS exit /b 1
           call "%VS%\VC\Auxiliary\Build\vcvars32.bat"
           if errorlevel 1 exit /b 1
