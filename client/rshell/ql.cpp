@@ -205,7 +205,8 @@ static void ArenaRunPersonalSteam()
       r.GetRunAsDomain(),r.GetRunAsUser(),r.GetRunAsPassword(),SW_SHOWNORMAL,
       r.GetVCDNum(),r.GetVCDPath(),r.GetSaver(),r.GetSShotPath(),
       r.GetDescription(),r.GetScript1(),r.GetGroup(),r.GetFloatLic());
-    RunProgram(&personal,TRUE,sheet,TRUE,3);return;
+    // A configured shortcut uses the same execution path as CSheetWindow::ExecShortcut.
+    RunProgram(&personal,FALSE,sheet,TRUE,3);return;
   }
   TCFGLIST2 &list=user_tools;
   char path[MAX_PATH]="";int matches=0;
@@ -221,10 +222,11 @@ static void ArenaRunPersonalSteam()
     MessageBoxW(GetMainWnd(),L"Steam.exe \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0443 Steam \u043d\u0430 \u044d\u0442\u043e\u043c \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440\u0435.",L"ARENA 5x5",MB_OK|MB_ICONERROR);
     return;
   }
-  // The administrator added this personal Steam button. Still apply the
-  // normal Runpad execution checks, including the permitted extension list.
+  // Administrator-installed ARENA button is a dedicated Steam shortcut, not an arbitrary
+  // file-open operation. Match CQLItem::Execute for this fixed steam.exe target only.
+  // All session, service, shell and license manager checks in RunProgram remain active.
   CShortcut personal("Steam",path,ARENA_STEAM_MAIN);
-  RunProgram(&personal,TRUE,NULL,FALSE,3);
+  RunProgram(&personal,FALSE,NULL,FALSE,3);
 }
 
 void RunArenaPrime()

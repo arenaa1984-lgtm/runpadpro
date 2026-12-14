@@ -92,6 +92,6 @@ jobs:
           'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native 3-option CS2 launch menu, original license reservation, manual chooser without timeout. Personal Steam requests the visible Steam window and uses an ordinary configured shortcut or the installed Steam path, subject to Runpad checks. Does not log out or enter credentials automatically. Test all paths on one spare PC. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-LAUNCH-MENU-V4
+          name: ARENA-CS2-LAUNCH-MENU-V5
           path: vc9-package/
           if-no-files-found: error
