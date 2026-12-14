@@ -183,6 +183,16 @@ static BOOL __cdecl D_CanUseGFX()
 
 static void __cdecl D_DoShellExec(const char *_exe,const char *args)
 {
+  // Explicit command from the trusted local ARENA theme only.
+  // Reuse the native Prime resolver and RunProgram, not ShellExecute.
+  if ( _exe && !lstrcmpi(_exe,"arena-internal:cs2-prime") && IsStrEmpty(args) )
+     {
+       CQLItem prime;
+       lstrcpy(prime.exe,"arena-internal:cs2-prime");
+       prime.Execute();
+       return;
+     }
+
   if ( !IsStrEmpty(_exe) )
      {
        if ( PathIsURL(_exe) )
