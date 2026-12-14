@@ -89,9 +89,9 @@ jobs:
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native 3-option CS2 launch menu, original license reservation, manual chooser without timeout. Personal Steam needs an existing ordinary configured Steam shortcut. Test all paths on one spare PC. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
+          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native 3-option CS2 launch menu, original license reservation, manual chooser without timeout. Personal Steam requests the visible Steam window and uses an ordinary configured shortcut or the installed Steam path, subject to Runpad checks. Does not log out or enter credentials automatically. Test all paths on one spare PC. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-LAUNCH-MENU
+          name: ARENA-CS2-LAUNCH-MENU-V4
           path: vc9-package/
           if-no-files-found: error

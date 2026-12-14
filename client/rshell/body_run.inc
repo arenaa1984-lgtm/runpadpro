@@ -214,7 +214,10 @@ void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL
   else
      {
        if ( !is_url && !ExecuteLicMan(path) )
-          return;
+          {
+            if(arena_prime==3)MessageBoxW(GetMainWnd(),L"Runpad \u043d\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0438\u043b \u0437\u0430\u043f\u0443\u0441\u043a Steam \u0447\u0435\u0440\u0435\u0437 \u043c\u0435\u043d\u0435\u0434\u0436\u0435\u0440 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0439.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+            return;
+          }
      }
 
   
@@ -246,6 +249,9 @@ void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL
   }
 
   SetEnvironmentVariable("__COMPAT_LAYER",layer[0]?layer:NULL);
+
+  if(arena_prime==3 && pid==-1)
+     MessageBoxW(GetMainWnd(),L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c Steam. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u0438 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u044f Runpad.",L"ARENA 5x5",MB_OK|MB_ICONERROR);
 
   if ( fl )
      {

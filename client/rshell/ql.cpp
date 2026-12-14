@@ -148,6 +148,11 @@ static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
 }
 // The personal route never uses a floating license, password, launch script or
 // an invented executable. It respects enabled sections and RunProgram.
+static const char *ARENA_STEAM_MAIN="steam://open/main";
+static BOOL ArenaSafeSteamArgs(const char *arg)
+{
+  return IsStrEmpty(arg)||!lstrcmpi(arg,"-silent")||!lstrcmpi(arg,ARENA_STEAM_MAIN);
+}
 static const CShortcut* ArenaFindSteam(const CSheet **out)
 {
   const CShortcut *found=NULL;*out=NULL;
@@ -158,38 +163,68 @@ static const CShortcut* ArenaFindSteam(const CSheet **out)
     for(int k=0;k<sheet->GetCount();++k){
       const CShortcut& sh=(*sheet)[k];
       CRealShortcut r(sh);
-      int rank=!lstrcmpi(sh.GetName(),"Steam Personal")?2:!lstrcmpi(sh.GetName(),"Steam")?1:0;
-      if(!rank||!IsStrEmpty(r.GetFloatLic())||!IsStrEmpty(r.GetArg())||!IsStrEmpty(r.GetScript1())||
-        lstrcmpi(PathFindFileName(r.GetExePath()),"steam.exe")||!IsFileExist(r.GetExePath()))continue;
+      if(!IsStrEmpty(r.GetFloatLic())||!ArenaSafeSteamArgs(r.GetArg())||
+        !IsStrEmpty(r.GetScript1())||lstrcmpi(PathFindFileName(r.GetExePath()),"steam.exe")||
+        !IsFileExist(r.GetExePath()))continue;
+      int rank=!lstrcmpi(sh.GetName(),"Steam Personal")?3:!lstrcmpi(sh.GetName(),"Steam")?2:1;
       if(rank>best){best=rank;found=&sh;*out=sheet;ambiguous=FALSE;}
       else if(rank==best)ambiguous=TRUE;
     }
   }
   if(ambiguous){*out=NULL;return NULL;}return found;
 }
-static void ArenaRunPersonalSteam()
+static BOOL ArenaPersonalBlocked()
 {
   if(CFloatLic::HasActiveLicenses()||FindProcess("cs2.exe")!=-1){
-    MessageBoxW(GetMainWnd(),L"\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0438 \u0441\u0435\u0430\u043d\u0441 \u043a\u043b\u0443\u0431\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 Steam. \u0415\u0441\u043b\u0438 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u044f \u0435\u0449\u0451 \u0437\u0430\u043d\u044f\u0442\u0430, \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
-    return;
+    MessageBoxW(GetMainWnd(),L"\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0438 \u0432\u044b\u0439\u0434\u0438\u0442\u0435 \u0438\u0437 \u043a\u043b\u0443\u0431\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 Steam. \u0415\u0441\u043b\u0438 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u044f \u0435\u0449\u0451 \u0437\u0430\u043d\u044f\u0442\u0430, \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+    return TRUE;
   }
-  if(MessageBoxW(GetMainWnd(),L"\u041e\u0442\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u043e\u0431\u044b\u0447\u043d\u044b\u0439 Steam. \u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043c\u0435\u043d\u0443 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 \u0438\u043b\u0438 \u0432\u043e\u0439\u0434\u0438\u0442\u0435 \u0432 \u0441\u0432\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442. \u041d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0439\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0432\u0445\u043e\u0434\u0430 \u043d\u0430 \u043e\u0431\u0449\u0435\u043c \u041f\u041a. \u0415\u0441\u043b\u0438 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442, \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"\u041b\u0438\u0447\u043d\u044b\u0439 Steam",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK)return;
-  if(CFloatLic::HasActiveLicenses()||FindProcess("cs2.exe")!=-1)return;
+  return FALSE;
+}
+static BOOL ArenaInstalledSteam(char *path)
+{
+  char dir[MAX_PATH]="";
+  ReadRegStr(HKLM,"SOFTWARE\\Valve\\Steam","InstallPath",dir,"");
+  if(IsStrEmpty(dir))ReadRegStr64(HKLM,"SOFTWARE\\Valve\\Steam","InstallPath",dir,"");
+  if(IsStrEmpty(dir))lstrcpyn(dir,"%ProgramFiles(x86)%\\Steam",MAX_PATH);
+  DoEnvironmentSubst(dir,MAX_PATH);
+  if(!PathAppend(dir,"steam.exe")||!IsFileExist(dir))return FALSE;
+  lstrcpyn(path,dir,MAX_PATH);return TRUE;
+}
+static void ArenaRunPersonalSteam()
+{
+  if(ArenaPersonalBlocked())return;
+  // Use the actual Steam executable and request its visible main window,
+  // even when Steam is already running in the tray. Never pass credentials.
   const CSheet *sheet=NULL;
   const CShortcut *sh=ArenaFindSteam(&sheet);
-  if(sh){RunProgram(sh,FALSE,sheet,TRUE);return;}
-  // Use only the administrator's existing active quick-launch Steam entry.
+  if(sh){
+    CRealShortcut r(*sh);
+    CShortcut personal(r.GetName(),r.GetExePath(),ARENA_STEAM_MAIN,r.GetCWD(),
+      r.GetIconPath(),r.GetIconIdx(),r.GetPassword(),r.GetAllowOnlyOne(),
+      r.GetRunAsDomain(),r.GetRunAsUser(),r.GetRunAsPassword(),SW_SHOWNORMAL,
+      r.GetVCDNum(),r.GetVCDPath(),r.GetSaver(),r.GetSShotPath(),
+      r.GetDescription(),r.GetScript1(),r.GetGroup(),r.GetFloatLic());
+    RunProgram(&personal,TRUE,sheet,TRUE,3);return;
+  }
   TCFGLIST2 &list=user_tools;
   char path[MAX_PATH]="";int matches=0;
   for(int n=0;n<list.size();++n){
-    if(!list[n].IsActive()||lstrcmpi(list[n].GetParm1(),"Steam"))continue;
+    if(!list[n].IsActive())continue;
     CPathExpander p(list[n].GetParm2());
     if(!lstrcmpi(PathFindFileName(p.GetPath()),"steam.exe")&&IsFileExist(p.GetPath())){
-      ++matches;lstrcpyn(path,p.GetPath(),MAX_PATH);
+      if(!matches||lstrcmpi(path,p.GetPath()))++matches;
+      lstrcpyn(path,p.GetPath(),MAX_PATH);
     }
   }
-  if(matches==1){CShortcut personal("Steam",path,"");RunProgram(&personal,FALSE,NULL,FALSE);return;}
-  MessageBoxW(GetMainWnd(),L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0439 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a Steam. \u0410\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443: \u0434\u043e\u0431\u0430\u0432\u044c\u0442\u0435 \u044f\u0440\u043b\u044b\u043a Steam \u0438\u043b\u0438 Steam Personal \u0431\u0435\u0437 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u0438 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0438.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+  if(matches!=1&&!ArenaInstalledSteam(path)){
+    MessageBoxW(GetMainWnd(),L"Steam.exe \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0443 Steam \u043d\u0430 \u044d\u0442\u043e\u043c \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440\u0435.",L"ARENA 5x5",MB_OK|MB_ICONERROR);
+    return;
+  }
+  // The administrator added this personal Steam button. Still apply the
+  // normal Runpad execution checks, including the permitted extension list.
+  CShortcut personal("Steam",path,ARENA_STEAM_MAIN);
+  RunProgram(&personal,TRUE,NULL,FALSE,3);
 }
 
 void RunArenaPrime()
