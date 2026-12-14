@@ -1,4 +1,4 @@
-name: ARENA 3.0 WebView2 TEST
+name: ARENA 3.0.1 WebView2 path fix
 on:
   push:
     branches: [arena-3-webview2]
@@ -111,6 +111,6 @@ jobs:
           'ARENA 3.0 experimental WebView2 desktop. Requires existing 2.2 Social. Installs a separate renderer; legacy desktop remains underneath as fallback. Test on one spare PC. No native account-dialog engine change; no router telemetry. Runtime must be installed. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-3.0-WEBVIEW2-TEST
+          name: ARENA-3.0.1-WEBVIEW2-TEST
           path: vc9-package/
           if-no-files-found: error

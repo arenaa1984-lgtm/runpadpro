@@ -341,22 +341,47 @@ typedef void (__cdecl *Arena30StopFn)();
 static HMODULE arena30module=NULL;
 static Arena30StopFn arena30stop=NULL;
 static void Arena30Stop(){if(arena30stop)arena30stop();}
+static void Arena30Log(const char* stage,HRESULT hr=0){
+  WCHAR file[MAX_PATH]={0};
+  DWORD n=GetTempPathW(MAX_PATH,file);
+  if(!n||n>MAX_PATH-32)return;
+  lstrcatW(file,L"ARENA30-start.log");
+  HANDLE f=CreateFileW(file,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+  if(f==INVALID_HANDLE_VALUE)return;
+  char line[160];wsprintfA(line,"shell: %s (0x%08lX)\r\n",stage,(unsigned long)hr);
+  DWORD wrote;WriteFile(f,line,lstrlenA(line),&wrote,NULL);CloseHandle(f);
+}
 static void Arena30Start(HWND parent){
+  Arena30Log("start");
   WCHAR base[MAX_PATH]={0},dll[MAX_PATH]={0},page[MAX_PATH]={0};
   if(!parent||!GetModuleFileNameW(NULL,base,MAX_PATH))return;
   PathRemoveFileSpecW(base);
   if(lstrlenW(base)>MAX_PATH-64)return;
   lstrcpyW(dll,base);lstrcatW(dll,L"\\arena-webview2.dll");
   lstrcpyW(page,base);lstrcatW(page,L"\\default\\themes\\01\\a30.html");
-  if(GetFileAttributesW(page)==INVALID_FILE_ATTRIBUTES)return;
+  if(GetFileAttributesW(page)==INVALID_FILE_ATTRIBUTES){Arena30Log("a30.html missing",GetLastError());return;}
   CPathExpander exp(curr_desktop_theme);
   const char* theme=exp.GetPath();
-  if(IsStrEmpty(theme)||lstrcmpi(PathFindFileName(theme),"index.html"))return;
+  // The original Delphi host accepts either a directory with a trailing
+  // slash or a direct HTML filename. Resolve both to the installed theme.
+  WCHAR configured[MAX_PATH]={0},resolved[MAX_PATH]={0},expected[MAX_PATH]={0};
+  if(IsStrEmpty(theme)||!MultiByteToWideChar(CP_ACP,0,theme,-1,configured,MAX_PATH)){Arena30Log("theme path unavailable");return;}
+  for(WCHAR *p=configured;*p;++p)if(*p==L'/')*p=L'\\';
+  DWORD attr=GetFileAttributesW(configured);
+  if((attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY))||configured[lstrlenW(configured)-1]==L'\\'){
+    if(lstrlenW(configured)>MAX_PATH-16){Arena30Log("theme path too long");return;}
+    if(configured[lstrlenW(configured)-1]!=L'\\')lstrcatW(configured,L"\\");
+    lstrcatW(configured,L"index.html");
+  }
+  lstrcpyW(expected,base);lstrcatW(expected,L"\\default\\themes\\01\\index.html");
+  DWORD length=GetFullPathNameW(configured,MAX_PATH,resolved,NULL);
+  if(!length||length>=MAX_PATH||lstrcmpiW(resolved,expected)){Arena30Log("configured theme differs from installed ARENA theme");return;}
   if(!arena30module)arena30module=LoadLibraryW(dll);
-  if(!arena30module)return;
+  if(!arena30module){Arena30Log("LoadLibrary failed",GetLastError());return;}
   Arena30StartFn start=(Arena30StartFn)GetProcAddress(arena30module,"Arena30Start");
   arena30stop=(Arena30StopFn)GetProcAddress(arena30module,"Arena30Stop");
-  if(start&&arena30stop)start(parent,page,&arena30host);
+  if(start&&arena30stop){Arena30Log("DLL loaded");BOOL ok=start(parent,page,&arena30host);Arena30Log(ok?"async init requested":"DLL start failed");}
+  else Arena30Log("DLL exports missing",GetLastError());
   // Keep DLL resident for outstanding asynchronous COM callbacks.
 }
 

@@ -6,6 +6,8 @@
 #include <memory>
 #include <algorithm>
 #include <cwchar>
+#include <cstdio>
+#include <cstring>
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
 struct Host {
@@ -25,6 +27,15 @@ struct State {
 };
 static std::shared_ptr<State> g;
 static HINSTANCE instance;
+static void log(const char* stage,HRESULT hr=0){
+ wchar_t f[MAX_PATH]={0};DWORD n=GetTempPathW(MAX_PATH,f);
+ if(!n||n>MAX_PATH-32)return; lstrcatW(f,L"ARENA30-start.log");
+ HANDLE h=CreateFileW(f,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+ if(h==INVALID_HANDLE_VALUE)return;
+ char line[180];sprintf_s(line,"webview: %s (0x%08lX)\r\n",stage,(unsigned long)hr);
+ DWORD written;WriteFile(h,line,(DWORD)strlen(line),&written,nullptr);CloseHandle(h);
+}
+
 static std::wstring wide(const char* p){
  if(!p||!*p)return {};
  int n=MultiByteToWideChar(CP_ACP,0,p,-1,nullptr,0);
@@ -72,9 +83,9 @@ static LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
  auto s=g;
  if(m==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
  if(s&&s->win==w){
-  if(m==FAIL){shutdown();return 0;}
+  if(m==FAIL){log("fallback");shutdown();return 0;}
   if(m==WM_TIMER){
-   if(!s->ready&&GetTickCount64()-s->start>15000){shutdown();return 0;}
+   if(!s->ready&&GetTickCount64()-s->start>30000){log("page ready timeout");shutdown();return 0;}
    resize(s);if(s->ready)state(s);return 0;
   }
   if(m==RUN){
@@ -121,7 +132,8 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
  shutdown();
  if(!parent||!page||!h)return FALSE;
  HRESULT hr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
- if(FAILED(hr))return FALSE;
+ if(FAILED(hr)){log("CoInitializeEx failed",hr);return FALSE;}
+ log("COM initialized",hr);
  auto s=std::make_shared<State>();s->com=true;s->parent=parent;s->host=*h;s->start=GetTickCount64();
  s->dir=page;auto p=s->dir.find_last_of(L"\\/");if(p==std::wstring::npos){CoUninitialize();return FALSE;}s->dir.resize(p);
  WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.lpszClassName=L"ARENA30WebHost";
@@ -136,12 +148,12 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
  hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,data.c_str(),nullptr,
  Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([weak](HRESULT hr,ICoreWebView2Environment* env)->HRESULT{
   auto s=weak.lock();if(!s||s->dead)return S_OK;
-  if(FAILED(hr)||!env){fail(s);return S_OK;}
-  s->env=env;
+  if(FAILED(hr)||!env){log("environment failed",hr);fail(s);return S_OK;}
+  log("environment ready");s->env=env;
   HRESULT h=s->env->CreateCoreWebView2Controller(s->win,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([weak](HRESULT hr,ICoreWebView2Controller* c)->HRESULT{
    auto s=weak.lock();if(!s||s->dead){if(c)c->Close();return S_OK;}
-   if(FAILED(hr)||!c){fail(s);return S_OK;}
-   s->controller=c;s->controller->put_IsVisible(FALSE);
+   if(FAILED(hr)||!c){log("controller failed",hr);fail(s);return S_OK;}
+   log("controller ready");s->controller=c;s->controller->put_IsVisible(FALSE);
    if(FAILED(c->get_CoreWebView2(&s->web))||!s->web){fail(s);return S_OK;}
    ComPtr<ICoreWebView2Settings> settings; s->web->get_Settings(&settings);
    if(!settings){fail(s);return S_OK;}
@@ -164,7 +176,7 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
     LPWSTR v=nullptr;if(FAILED(e->TryGetWebMessageAsString(&v))||!v)return S_OK;
     std::wstring cmd(v);CoTaskMemFree(v);
     if(cmd==L"ready"){
-     if(!s->ready){s->ready=true;resize(s);state(s);SetWindowPos(s->win,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW);s->controller->put_IsVisible(TRUE);}
+     if(!s->ready){log("page ready: WebView2 active");s->ready=true;resize(s);state(s);SetWindowPos(s->win,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW);s->controller->put_IsVisible(TRUE);}
      return S_OK;
     }
     if(!s->ready||s->busy||!s->pending.empty()||!IsWindowVisible(s->win)||s->host.blocked())return S_OK;
@@ -181,7 +193,7 @@ extern "C" BOOL __cdecl Arena30Start(HWND parent,const WCHAR* page,const Host* h
    return S_OK;
   }).Get());if(FAILED(h))fail(s);return S_OK;
  }).Get());
- if(FAILED(hr)){shutdown();return FALSE;}return TRUE;
+ if(FAILED(hr)){log("environment request failed",hr);shutdown();return FALSE;}log("environment requested");return TRUE;
 }
 extern "C" void __cdecl Arena30Stop(){shutdown();}
 BOOL WINAPI DllMain(HINSTANCE h,DWORD reason,LPVOID){if(reason==DLL_PROCESS_ATTACH){instance=h;DisableThreadLibraryCalls(h);}return TRUE;}
