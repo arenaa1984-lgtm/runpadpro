@@ -9,7 +9,7 @@ permissions:
 jobs:
   legacy:
     runs-on: windows-2022
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Retrieve and verify original Microsoft SDK 7.0
@@ -18,12 +18,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $iso = Join-Path $env:RUNNER_TEMP 'GRMSDK_EN_DVD.iso'
           $urls = @(
+            'https://ftp.zx.net.nz/pub/dev/WinSDK/win7-7.0-dn35sp1/GRMSDK_EN_DVD.iso',
             'https://download.microsoft.com/download/2/E/9/2E911956-F90F-4BFB-8231-E292A7B6F287/GRMSDK_EN_DVD.iso',
             'https://web.archive.org/web/20130206094321id_/https://download.microsoft.com/download/2/E/9/2E911956-F90F-4BFB-8231-E292A7B6F287/GRMSDK_EN_DVD.iso'
           )
           $valid = $false
           foreach ($url in $urls) {
-            & curl.exe --fail --location --retry 1 --connect-timeout 25 --max-time 600 --output $iso $url
+            & curl.exe --fail --location --retry 1 --connect-timeout 25 --max-time 1200 --output $iso $url
             if ($LASTEXITCODE -eq 0 -and (Test-Path $iso)) {
               if ((Get-FileHash $iso -Algorithm SHA1).Hash -eq '8695F5E6810D84153181695DA78850988A923F4E') { $valid = $true; break }
             }
