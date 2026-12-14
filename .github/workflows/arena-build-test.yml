@@ -28,9 +28,21 @@ jobs:
           cl -Fearena-rshell-test.exe -nologo -DNDEBUG /O2t /EHsc /MT /MP *.cpp -link /MACHINE:X86 /BASE:0x01000000 /TSAWARE kernel32.lib user32.lib gdi32.lib winmm.lib shlwapi.lib shell32.lib comdlg32.lib advapi32.lib ole32.lib oleaut32.lib ws2_32.lib comctl32.lib imm32.lib wininet.lib opengl32.lib glu32.lib vfw32.lib msimg32.lib userenv.lib winspool.lib gdiplus.lib strmiids.lib wtsapi32.lib psapi.lib setupapi.lib .\hook\rshelper.lib ..\rp_shared\rp_shared.lib nvidia\nvapi.lib resource.res
           if errorlevel 1 exit /b 1
           if not exist arena-rshell-test.exe exit /b 1
+          dumpbin /dependents arena-rshell-test.exe
+          if errorlevel 1 exit /b 1
+      - name: Package shell and companion DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'arena-test-package' -Force | Out-Null
+          Copy-Item 'client/rshell/arena-rshell-test.exe' 'arena-test-package/'
+          foreach ($dll in @('rshelper.dll','rshelper64.dll','rp_shared.dll','rshell.dll','rsexhook.dll','rsexhook64.dll','msvcr90.dll','msvcp90.dll','atl90.dll','rtl70.bpl','vcl70.bpl')) {
+            Copy-Item "client/test/$dll" 'arena-test-package/'
+          }
+          Get-ChildItem 'arena-test-package' | Select-Object Name,Length
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: arena-rshell-unsigned-test
-          path: client/rshell/arena-rshell-test.exe
+          name: arena-rshell-test-with-dlls
+          path: arena-test-package/
           if-no-files-found: error
