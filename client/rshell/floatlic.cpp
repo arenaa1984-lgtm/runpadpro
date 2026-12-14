@@ -539,7 +539,7 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                         {
                                           char s[MAX_PATH];
                                           sprintf(s,LS(3242),idx);
-                                          if ( b_do_not_promt || ConfirmYESNO(s) )
+                                          if ( arena_prime==2 || b_do_not_promt || ConfirmYESNO(s) )
                                              {
                                                item = new CFloatLicSingle(envname,m_lics[idx].second.c_str(),m_licname.c_str(),idx,m_exelist.c_str(),b_is_steam,m_server.c_str(),m_exedelayload);
                                                item->SendServerBusyRequest(STD_LIC_BUSY_TIMEOUT_SEC);
@@ -568,9 +568,9 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                      i.obj = this;
                                      i.list = &freelics;
                                      i.def_idx = rand() % freelics.size();  // select random by default
-                                     i.timeout_sec = 6;
+                                     i.timeout_sec = arena_prime ? -1 : 6;
 
-                                     int sel_idx =  b_do_not_promt ? i.def_idx :
+                                     int sel_idx =  (arena_prime==2 || (!arena_prime && b_do_not_promt)) ? i.def_idx :
                                                         DialogBoxParam(our_instance,MAKEINTRESOURCE(arena_prime?IDD_ARENA_LICSELECT:IDD_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
 
                                      if ( sel_idx >= 0 && sel_idx < freelics.size() )
@@ -765,7 +765,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        SetWindowTextW(GetDlgItem(hwnd,IDOK),L"\u0418\u0433\u0440\u0430\u0442\u044c");
        SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u041e\u0442\u043c\u0435\u043d\u0430");
        SetFocus(list);
-       SetTimer(hwnd,1,1000,NULL);
+       if(i->timeout_sec>=0)SetTimer(hwnd,1,1000,NULL);
        return FALSE;
      }
 
@@ -1181,6 +1181,15 @@ void CFloatLic::_ShutdownSteamAndSteamLicsWait()
      }
 }
 
+
+BOOL CFloatLic::HasActiveLicenses()
+{
+  CFloatLic& obj=GetObj();
+  if(obj.b_executed)return TRUE;
+  for(int n=0;n<(int)obj.m_list.size();++n)
+    if(obj.m_list[n])return TRUE;
+  return FALSE;
+}
 
 void CFloatLic::Poll()
 {

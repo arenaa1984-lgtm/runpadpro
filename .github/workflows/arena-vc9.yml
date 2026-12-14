@@ -1,7 +1,7 @@
-name: ARENA legacy VC9 x86
+name: ARENA CS2 launch menu VC9 x86
 on:
   push:
-    branches: [arena-build-test]
+    branches: [arena-launch-menu]
     paths: ['.github/workflows/arena-vc9.yml', 'client/rshell/**', 'client/themes_src/arena/**']
   workflow_dispatch:
 permissions:
@@ -89,9 +89,9 @@ jobs:
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native CS2 account dialog; other games and license logic unchanged. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
+          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native 3-option CS2 launch menu, original license reservation, manual chooser without timeout. Personal Steam needs an existing ordinary configured Steam shortcut. Test all paths on one spare PC. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-ACCOUNTS-V2
+          name: ARENA-CS2-LAUNCH-MENU
           path: vc9-package/
           if-no-files-found: error

@@ -76,6 +76,7 @@ class CFloatLic
           ~CFloatLic();
 
           static void Poll();
+          static BOOL HasActiveLicenses();
           static void Add(CFloatLicSingle *i);
           static CFloatLicSingle* Execute(const char *serverpath,const char *envname,BOOL arena_prime=FALSE);
           static void OnServerAck(const CNetCmd& cmd);

@@ -62,6 +62,136 @@ static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
   return found;
 }
 
+// Native C++ launch menu. Only existing Runpad-approved launch paths are used.
+static void ArenaMenuFill(HDC dc,RECT r,COLORREF color)
+{
+  HBRUSH b=CreateSolidBrush(color);
+  if(b){FillRect(dc,&r,b);DeleteObject(b);}
+}
+static RECT ArenaMenuRect(HWND w,int x,int y,int r,int b)
+{
+  RECT rc={x,y,r,b};MapDialogRect(w,&rc);return rc;
+}
+static void ArenaMenuText(HDC dc,RECT r,LPCWSTR text,COLORREF color,int weight,int size,UINT flags)
+{
+  HFONT f=CreateFontW(-size,0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+  HGDIOBJ old=f?SelectObject(dc,f):NULL;
+  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,color);
+  DrawTextW(dc,text,-1,&r,flags|DT_NOPREFIX);
+  if(old)SelectObject(dc,old);
+  if(f)DeleteObject(f);
+}
+static int ArenaMenuPx(HWND w,int h){return ArenaMenuRect(w,0,0,0,h).bottom;}
+static BOOL CALLBACK ArenaLaunchProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
+{
+  const COLORREF bg=RGB(17,22,28), muted=RGB(159,173,188), white=RGB(241,244,248), orange=RGB(255,173,50);
+  if(msg==WM_INITDIALOG){
+    SetPropA(w,"ArenaLaunchIcon",(HANDLE)lp);
+    SetWindowTextW(GetDlgItem(w,IDC_BUTTON1),L"\u0411\u044b\u0441\u0442\u0440\u044b\u0439 \u0437\u0430\u043f\u0443\u0441\u043a PRIME");
+    SetWindowTextW(GetDlgItem(w,IDC_BUTTON2),L"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442");
+    SetWindowTextW(GetDlgItem(w,IDC_BUTTON3),L"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0441\u0432\u043e\u0439 Steam");
+    SetWindowTextW(GetDlgItem(w,IDCANCEL),L"\u0417\u0430\u043a\u0440\u044b\u0442\u044c");
+    SetFocus(GetDlgItem(w,IDC_BUTTON1));return FALSE;
+  }
+  if(msg==WM_CTLCOLORDLG){static HBRUSH b=CreateSolidBrush(RGB(17,22,28));return (BOOL)b;}
+  if(msg==WM_PAINT){
+    PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);RECT all;GetClientRect(w,&all);
+    ArenaMenuFill(dc,all,bg);
+    ArenaMenuFill(dc,ArenaMenuRect(w,0,0,350,82),RGB(26,32,39));
+    ArenaMenuFill(dc,ArenaMenuRect(w,0,0,350,2),orange);
+    RECT cover=ArenaMenuRect(w,13,13,78,72);ArenaMenuFill(dc,cover,RGB(246,153,38));
+    HICON icon=(HICON)GetPropA(w,"ArenaLaunchIcon");
+    if(icon){
+      int sz=ArenaMenuPx(w,36);
+      DrawIconEx(dc,(cover.left+cover.right-sz)/2,(cover.top+cover.bottom-sz)/2,icon,sz,sz,0,NULL,DI_NORMAL);
+    } else ArenaMenuText(dc,cover,L"CS2",RGB(27,28,31),FW_BOLD,ArenaMenuPx(w,18),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    ArenaMenuText(dc,ArenaMenuRect(w,88,12,309,23),L"ARENA 5x5 GAMING",muted,FW_BOLD,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
+    ArenaMenuText(dc,ArenaMenuRect(w,88,24,337,45),L"Counter-Strike 2",white,FW_BOLD,ArenaMenuPx(w,16),DT_SINGLELINE|DT_VCENTER);
+    ArenaMenuText(dc,ArenaMenuRect(w,88,46,337,57),L"\u25cf \u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u043f\u0443\u0441\u043a\u0430",RGB(109,222,142),FW_SEMIBOLD,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
+    ArenaMenuText(dc,ArenaMenuRect(w,88,59,337,72),L"Steam  /  Multiplayer",muted,FW_NORMAL,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER);
+    ArenaMenuFill(dc,ArenaMenuRect(w,13,240,337,241),RGB(52,62,72));
+    ArenaMenuText(dc,ArenaMenuRect(w,13,244,337,258),L"ARENA 5x5  \u2022  CYBERSPORT CLUB",muted,FW_SEMIBOLD,ArenaMenuPx(w,8),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+    EndPaint(w,&ps);return TRUE;
+  }
+  if(msg==WM_DRAWITEM){
+    DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;if(!d)return FALSE;
+    int id=d->CtlID;BOOL primary=id==IDC_BUTTON1, close=id==IDCANCEL;
+    if(!primary&&!close&&id!=IDC_BUTTON2&&id!=IDC_BUTTON3)return FALSE;
+    RECT r=d->rcItem;
+    COLORREF fill=close?RGB(48,55,65):primary?orange:RGB(37,46,56);
+    if(d->itemState&ODS_SELECTED)fill=primary?RGB(230,140,30):RGB(53,65,77);
+    ArenaMenuFill(d->hDC,r,fill);
+    if(close){ArenaMenuText(d->hDC,r,L"\u00d7",white,FW_BOLD,ArenaMenuPx(w,14),DT_CENTER|DT_VCENTER|DT_SINGLELINE);return TRUE;}
+    int pad=ArenaMenuPx(w,9), h=r.bottom-r.top;
+    RECT icon=r;icon.left+=pad;icon.right=icon.left+ArenaMenuPx(w,23);icon.top+=h/4;icon.bottom-=h/4;
+    ArenaMenuFill(d->hDC,icon,primary?RGB(228,140,25):RGB(54,64,76));
+    LPCWSTR mark=primary?L"\u25b6":id==IDC_BUTTON2?L"P":L"S";
+    ArenaMenuText(d->hDC,icon,mark,primary?RGB(28,24,17):orange,FW_BOLD,ArenaMenuPx(w,13),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    LPCWSTR title=primary?L"\u0411\u042b\u0421\u0422\u0420\u042b\u0419 \u0417\u0410\u041f\u0423\u0421\u041a PRIME":id==IDC_BUTTON2?L"\u0412\u044b\u0431\u0440\u0430\u0442\u044c \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442":L"\u0412\u043e\u0439\u0442\u0438 \u0432 \u0441\u0432\u043e\u0439 Steam";
+    LPCWSTR sub=primary?L"\u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0432\u044b\u0431\u043e\u0440 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430":id==IDC_BUTTON2?L"\u0420\u0443\u0447\u043d\u043e\u0439 \u0432\u044b\u0431\u043e\u0440 PRIME":L"\u0418\u0433\u0440\u0430\u0442\u044c \u043d\u0430 \u043b\u0438\u0447\u043d\u043e\u043c \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0435";
+    RECT tx=r;tx.left=icon.right+pad;tx.right-=ArenaMenuPx(w,18);tx.top+=h/9;tx.bottom=r.top+h/2+2;
+    ArenaMenuText(d->hDC,tx,title,primary?RGB(26,23,18):white,FW_BOLD,ArenaMenuPx(w,11),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    tx.top=r.top+h/2;tx.bottom=r.bottom-h/9;
+    ArenaMenuText(d->hDC,tx,sub,primary?RGB(75,48,15):muted,FW_NORMAL,ArenaMenuPx(w,8),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    RECT arrow=r;arrow.left=arrow.right-ArenaMenuPx(w,17);
+    ArenaMenuText(d->hDC,arrow,L"\u203a",primary?RGB(26,23,18):white,FW_BOLD,ArenaMenuPx(w,15),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+    if(d->itemState&ODS_FOCUS){InflateRect(&r,-3,-3);DrawFocusRect(d->hDC,&r);}return TRUE;
+  }
+  if(msg==WM_COMMAND){
+    int id=LOWORD(wp);
+    if(id==IDC_BUTTON1||id==IDC_BUTTON2||id==IDC_BUTTON3){EndDialog(w,id);return TRUE;}
+    if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
+  }
+  if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
+  if(msg==WM_NCDESTROY)RemovePropA(w,"ArenaLaunchIcon");
+  return FALSE;
+}
+// The personal route never uses a floating license, password, launch script or
+// an invented executable. It respects enabled sections and RunProgram.
+static const CShortcut* ArenaFindSteam(const CSheet **out)
+{
+  const CShortcut *found=NULL;*out=NULL;
+  int best=0;BOOL ambiguous=FALSE;
+  for(int n=0;n<g_content.GetCount();++n){
+    const CSheet *sheet=&g_content[n];
+    if(!sheet->IsCurrentlyEnabled()||(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()))continue;
+    for(int k=0;k<sheet->GetCount();++k){
+      const CShortcut& sh=(*sheet)[k];
+      CRealShortcut r(sh);
+      int rank=!lstrcmpi(sh.GetName(),"Steam Personal")?2:!lstrcmpi(sh.GetName(),"Steam")?1:0;
+      if(!rank||!IsStrEmpty(r.GetFloatLic())||!IsStrEmpty(r.GetArg())||!IsStrEmpty(r.GetScript1())||
+        lstrcmpi(PathFindFileName(r.GetExePath()),"steam.exe")||!IsFileExist(r.GetExePath()))continue;
+      if(rank>best){best=rank;found=&sh;*out=sheet;ambiguous=FALSE;}
+      else if(rank==best)ambiguous=TRUE;
+    }
+  }
+  if(ambiguous){*out=NULL;return NULL;}return found;
+}
+static void ArenaRunPersonalSteam()
+{
+  if(CFloatLic::HasActiveLicenses()||FindProcess("cs2.exe")!=-1){
+    MessageBoxW(GetMainWnd(),L"\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0435 \u0438\u0433\u0440\u0443 \u0438 \u0441\u0435\u0430\u043d\u0441 \u043a\u043b\u0443\u0431\u043d\u043e\u0433\u043e \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 Steam. \u0415\u0441\u043b\u0438 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u044f \u0435\u0449\u0451 \u0437\u0430\u043d\u044f\u0442\u0430, \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+    return;
+  }
+  if(MessageBoxW(GetMainWnd(),L"\u041e\u0442\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u043e\u0431\u044b\u0447\u043d\u044b\u0439 Steam. \u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u043c\u0435\u043d\u0443 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u0430 \u0438\u043b\u0438 \u0432\u043e\u0439\u0434\u0438\u0442\u0435 \u0432 \u0441\u0432\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442. \u041d\u0435 \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0439\u0442\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0432\u0445\u043e\u0434\u0430 \u043d\u0430 \u043e\u0431\u0449\u0435\u043c \u041f\u041a. \u0415\u0441\u043b\u0438 \u043e\u0442\u043a\u0440\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043a\u043b\u0443\u0431\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442, \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"\u041b\u0438\u0447\u043d\u044b\u0439 Steam",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK)return;
+  if(CFloatLic::HasActiveLicenses()||FindProcess("cs2.exe")!=-1)return;
+  const CSheet *sheet=NULL;
+  const CShortcut *sh=ArenaFindSteam(&sheet);
+  if(sh){RunProgram(sh,FALSE,sheet,TRUE);return;}
+  // Use only the administrator's existing active quick-launch Steam entry.
+  TCFGLIST2 &list=user_tools;
+  char path[MAX_PATH]="";int matches=0;
+  for(int n=0;n<list.size();++n){
+    if(!list[n].IsActive()||lstrcmpi(list[n].GetParm1(),"Steam"))continue;
+    CPathExpander p(list[n].GetParm2());
+    if(!lstrcmpi(PathFindFileName(p.GetPath()),"steam.exe")&&IsFileExist(p.GetPath())){
+      ++matches;lstrcpyn(path,p.GetPath(),MAX_PATH);
+    }
+  }
+  if(matches==1){CShortcut personal("Steam",path,"");RunProgram(&personal,FALSE,NULL,FALSE);return;}
+  MessageBoxW(GetMainWnd(),L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0439 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a Steam. \u0410\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443: \u0434\u043e\u0431\u0430\u0432\u044c\u0442\u0435 \u044f\u0440\u043b\u044b\u043a Steam \u0438\u043b\u0438 Steam Personal \u0431\u0435\u0437 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u0438 \u043f\u043b\u0430\u0432\u0430\u044e\u0449\u0435\u0439 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0438.",L"ARENA 5x5",MB_OK|MB_ICONINFORMATION);
+}
+
 void RunArenaPrime()
 {
   const CSheet *sheet = NULL;
@@ -73,9 +203,22 @@ void RunArenaPrime()
          L"ARENA 5x5 - CS2 Prime",MB_OK | MB_ICONINFORMATION);
        return;
      }
-  // The original RunProgram handles session restrictions, FLOATLIC,
-  // the configured AutoHotkey/Steam command and license tracking.
-  RunProgram(sh,FALSE,sheet,TRUE,TRUE);
+  static BOOL choosing=FALSE;
+  if(choosing)return;
+  choosing=TRUE;
+  CRealShortcut r(*sh);
+  HICON icon=NULL;
+  if(!IsStrEmpty(r.GetIconPath())&&!IsPictureFile(r.GetIconPath()))
+     ExtractIconEx(r.GetIconPath(),r.GetIconIdx(),&icon,NULL,1);
+  int choice=(int)DialogBoxParamW(our_instance,MAKEINTRESOURCEW(IDD_ARENA_LAUNCH),GetMainWnd(),ArenaLaunchProc,(LPARAM)icon);
+  if(icon)DestroyIcon(icon);
+  // Resolve again after the modal dialog, since the shell may refresh its configuration.
+  if(choice==IDC_BUTTON3)ArenaRunPersonalSteam();
+  else if(choice==IDC_BUTTON1||choice==IDC_BUTTON2){
+    sheet=NULL;sh=FindArenaPrimeShortcut(&sheet);
+    if(sh)RunProgram(sh,FALSE,sheet,TRUE,choice==IDC_BUTTON1?2:TRUE);
+  }
+  choosing=FALSE;
 }
 
 
