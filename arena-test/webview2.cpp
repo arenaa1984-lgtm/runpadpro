@@ -211,4 +211,136 @@ extern "C" BOOL __cdecl Arena31Start(HWND parent,const WCHAR* page,const Host* h
  if(FAILED(hr)){log("environment request failed",hr);shutdown();return FALSE;}log("environment requested");return TRUE;
 }
 extern "C" void __cdecl Arena31Stop(){shutdown();}
+
+// Dedicated, local-only WebView2 child of the ORIGINAL Runpad modal.
+// Only free numeric account IDs and the selected list index cross the UI boundary.
+static const UINT AC_RESULT=WM_APP+0x233;
+struct AccountsState{
+ HWND dialog{},child{};unsigned long serial=0;int count=0;
+ bool dead=false,ready=false,sent=false,nav=false;
+ std::wstring html;
+ ComPtr<ICoreWebView2Controller> controller;
+ ComPtr<ICoreWebView2> web;
+};
+static std::shared_ptr<AccountsState> accounts;
+static void acpost(const std::shared_ptr<AccountsState>& a,int code){
+ if(!a->dead&&IsWindow(a->dialog))PostMessageW(a->dialog,AC_RESULT,(WPARAM)(INT_PTR)code,(LPARAM)a->serial);
+}
+static void acclose(){
+ auto a=accounts;accounts.reset();if(!a)return;a->dead=true;
+ if(a->controller)a->controller->Close();
+ a->web.Reset();a->controller.Reset();
+ if(a->child&&IsWindow(a->child))DestroyWindow(a->child);
+}
+static std::wstring accountHtml(const int* ids,int count,int selected,int game){
+ static const wchar_t* title[]={L"CS2 PRIME",L"PUBG",L"GTA ONLINE",L"RUST"};
+ static const wchar_t* color[]={L"#ffb347",L"#f6cf57",L"#78e38d",L"#ff7968"};
+ std::wstring h=LR"AC(<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#11151e;color:#eef4fa;font-family:'Segoe UI',sans-serif}
+:root{--accent:)AC";
+ h+=color[game];
+ h+=LR"AC(;--muted:#a5b4c6}
+body{background:radial-gradient(ellipse at 90% 0%,#323039 0,transparent 52%),linear-gradient(145deg,#151d29,#0d1119)}
+main{height:100%;display:flex;flex-direction:column;padding:clamp(10px,3vw,18px);gap:10px;border-top:3px solid var(--accent);animation:appear .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes appear{from{opacity:.2;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+header{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.eyebrow{color:var(--muted);font-size:10px;letter-spacing:2px;font-weight:700}
+h1{font-size:clamp(19px,5vw,29px);line-height:1.1;margin:5px 0;color:var(--accent);letter-spacing:-.5px}
+.online{padding:7px 9px;border:1px solid #285c44;border-radius:20px;color:#92efad;background:#153329;white-space:nowrap;font-size:11px;font-weight:700}
+.info{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);gap:5px}
+#list{flex:1;min-height:0;overflow:auto;padding:3px;scrollbar-width:thin;scrollbar-color:#485567 #151c25}
+.row{display:flex;align-items:center;gap:9px;margin-bottom:6px;padding:8px;border:1px solid #333e4d;border-radius:9px;background:linear-gradient(105deg,#252e3a,#1b222d);transition:background .18s,border-color .18s,transform .18s;cursor:pointer}
+.row:nth-child(-n+8){animation:rowin .28s both;animation-delay:calc(var(--i)*26ms)}
+@keyframes rowin{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+.row:hover{border-color:var(--accent);transform:translateX(2px)}.row.selected{border-color:var(--accent);background:linear-gradient(105deg,#3c312a,#222a33)}
+.mark{display:grid;place-items:center;border-radius:7px;flex:0 0 32px;height:32px;background:#393133;color:var(--accent);font-size:14px;font-weight:900}
+.label{min-width:0;flex:1}.label strong{font-size:clamp(11px,3vw,15px);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.label small{color:#8cdda5;font-size:10px;display:block;margin-top:2px}
+button{font:700 12px 'Segoe UI',sans-serif;border:1px solid transparent;border-radius:7px;cursor:pointer;transition:transform .15s,filter .15s,box-shadow .15s}
+button:active{transform:scale(.96)}button:focus-visible,.row:focus-visible{outline:2px solid #fff;outline-offset:2px}button:hover{filter:brightness(1.12)}
+.play{background:var(--accent);color:#181c22;padding:9px 14px;box-shadow:0 2px 10px #0005}
+footer{display:flex;gap:8px}.primary{flex:1;background:var(--accent);color:#171c24;padding:12px 8px;font-size:13px}.cancel{background:#293441;color:#d9e3ee;border-color:#435060;padding:10px 15px}
+#hint{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main><header><div><div class="eyebrow">ARENA 5×5 · CLUB ACCOUNTS</div><h1 id="title">)AC";
+ h+=title[game];
+ h+=LR"AC(</h1></div><div class="online">● Свободно: )AC";
+ h+=std::to_wstring(count);
+ h+=LR"AC(</div></header><div class="info"><span>ВЫБЕРИТЕ АККАУНТ</span><span>WEBVIEW2 · 3.3</span></div><div id="list" role="list"></div><div id="hint"></div><footer><button class="primary" id="go">▶ Играть</button><button class="cancel" id="cancel">Отмена</button></footer></main><script>
+'use strict';const ids=[)AC";
+ for(int i=0;i<count;++i){if(i)h+=L",";h+=std::to_wstring(ids[i]);}
+ h+=L"];let selected="+std::to_wstring(selected)+L";const game="+std::to_wstring(game)+L";";
+ h+=LR"AC(
+const names=['PRIME','PUBG','GTA','RUST'], list=document.getElementById('list'), go=document.getElementById('go'), hint=document.getElementById('hint');let sent=false;
+function send(s){if(sent)return;sent=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);chrome.webview.postMessage(s);}
+function name(i){return names[game]+' ACCOUNT #'+String(ids[i]).padStart(2,'0');}
+function choose(i){if(sent||i<0||i>=ids.length)return;selected=i;list.querySelectorAll('.row').forEach((r,k)=>{r.classList.toggle('selected',k===i);r.setAttribute('aria-selected',String(k===i));});hint.textContent='Выбран: '+name(i);go.textContent='▶ Играть · #'+String(ids[i]).padStart(2,'0');}
+function play(i){if(i>=0&&i<ids.length)send('pick:'+i);}
+ids.forEach((id,i)=>{const r=document.createElement('div');r.className='row';r.setAttribute('role','listitem');r.tabIndex=0;r.style.setProperty('--i',i);
+const mark=document.createElement('span');mark.className='mark';mark.textContent=game===0?'P':'A';
+const label=document.createElement('div');label.className='label';const n=document.createElement('strong');n.textContent=name(i);const status=document.createElement('small');status.textContent='● Доступен для игры';label.append(n,status);
+const b=document.createElement('button');b.className='play';b.textContent='Играть';b.onclick=e=>{e.stopPropagation();play(i);};
+r.append(mark,label,b);r.onclick=()=>choose(i);r.ondblclick=()=>play(i);r.onkeydown=e=>{if(e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choose(i);}};list.append(r);});
+choose(Math.max(0,Math.min(selected,ids.length-1)));go.onclick=()=>play(selected);document.getElementById('cancel').onclick=()=>send('cancel');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();send('cancel');}if(e.ctrlKey||e.altKey||e.metaKey||e.key==='F12')e.preventDefault();});
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());
+window.addEventListener('load',()=>{chrome.webview.postMessage('ready');});
+</script></body></html>)AC";
+ return h;
+}
+extern "C" void __cdecl Arena33AccountsClose(HWND dialog){
+ if(accounts&&accounts->dialog==dialog)acclose();
+}
+extern "C" BOOL __cdecl Arena33AccountsOpen(HWND dialog,const int* ids,int count,int selected,int game,unsigned long serial){
+ if(accounts||!g||g->dead||!g->ready||!g->env||!IsWindow(dialog)||!ids||count<1||count>5000||game<0||game>3)return FALSE;
+ auto a=std::make_shared<AccountsState>();a->dialog=dialog;a->count=count;a->serial=serial;a->html=accountHtml(ids,count,selected,game);
+ RECT r{};GetClientRect(dialog,&r);
+ a->child=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,0,0,r.right,r.bottom,dialog,nullptr,instance,nullptr);
+ if(!a->child)return FALSE;
+ accounts=a;std::weak_ptr<AccountsState> weak=a;
+ HRESULT hr=g->env->CreateCoreWebView2Controller(a->child,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([weak](HRESULT hr,ICoreWebView2Controller* c)->HRESULT{
+  auto a=weak.lock();if(!a||a->dead){if(c)c->Close();return S_OK;}
+  if(FAILED(hr)||!c){log("accounts controller failed",hr);acpost(a,-2);return S_OK;}
+  a->controller=c;c->put_IsVisible(FALSE);
+  if(FAILED(c->get_CoreWebView2(&a->web))||!a->web){acpost(a,-2);return S_OK;}
+  ComPtr<ICoreWebView2Settings> st;if(FAILED(a->web->get_Settings(&st))||!st){acpost(a,-2);return S_OK;}
+  st->put_AreDevToolsEnabled(FALSE);st->put_AreDefaultContextMenusEnabled(FALSE);st->put_AreHostObjectsAllowed(FALSE);
+  st->put_IsZoomControlEnabled(FALSE);st->put_IsStatusBarEnabled(FALSE);st->put_AreDefaultScriptDialogsEnabled(FALSE);st->put_IsWebMessageEnabled(TRUE);
+  ComPtr<ICoreWebView2Settings3> st3;if(SUCCEEDED(st.As(&st3)))st3->put_AreBrowserAcceleratorKeysEnabled(FALSE);
+  EventRegistrationToken t{};
+  HRESULT n=a->web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* e)->HRESULT{
+   auto a=weak.lock();LPWSTR uri=nullptr;e->get_Uri(&uri);
+   bool ok=a&&!a->dead&&!a->nav&&uri&&wcscmp(uri,L"about:blank")==0;CoTaskMemFree(uri);
+   if(ok)a->nav=true;e->put_Cancel(!ok);return S_OK;
+  }).Get(),&t);
+  HRESULT w=a->web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* e)->HRESULT{e->put_Handled(TRUE);return S_OK;}).Get(),&t);
+  HRESULT p=a->web->add_PermissionRequested(Callback<ICoreWebView2PermissionRequestedEventHandler>([](ICoreWebView2*,ICoreWebView2PermissionRequestedEventArgs* e)->HRESULT{e->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);return S_OK;}).Get(),&t);
+  HRESULT f=a->web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([weak](ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs*)->HRESULT{if(auto a=weak.lock())acpost(a,-2);return S_OK;}).Get(),&t);
+  HRESULT v=a->web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([weak](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* e)->HRESULT{BOOL ok=FALSE;e->get_IsSuccess(&ok);if(!ok)if(auto a=weak.lock())acpost(a,-2);return S_OK;}).Get(),&t);
+  HRESULT m=a->web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([weak](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* e)->HRESULT{
+   auto a=weak.lock();if(!a||a->dead||a->sent)return S_OK;
+   LPWSTR src=nullptr;e->get_Source(&src);bool valid=src&&wcscmp(src,L"about:blank")==0;CoTaskMemFree(src);if(!valid)return S_OK;
+   LPWSTR raw=nullptr;if(FAILED(e->TryGetWebMessageAsString(&raw))||!raw)return S_OK;
+   std::wstring cmd(raw);CoTaskMemFree(raw);
+   if(cmd==L"ready"&&!a->ready){
+    RECT r{};GetClientRect(a->child,&r);
+    if(FAILED(a->controller->put_Bounds(r))||FAILED(a->controller->put_IsVisible(TRUE))){acpost(a,-2);return S_OK;}
+    a->ready=true;SetWindowPos(a->child,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW);
+    a->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    log("animated accounts ready");acpost(a,-3);return S_OK;
+   }
+   if(!a->ready)return S_OK;
+   if(cmd==L"cancel"){a->sent=true;acpost(a,-1);}
+   else if(prefix(cmd,L"pick:")&&cmd.size()>5&&cmd.size()<15){
+    wchar_t* end=nullptr;long i=wcstol(cmd.c_str()+5,&end,10);
+    if(end&&!*end&&i>=0&&i<a->count){a->sent=true;acpost(a,(int)i);}
+   }
+   return S_OK;
+  }).Get(),&t);
+  if(FAILED(n)||FAILED(w)||FAILED(p)||FAILED(f)||FAILED(v)||FAILED(m)||FAILED(a->web->NavigateToString(a->html.c_str()))){log("accounts initialization failed");acpost(a,-2);}
+  return S_OK;
+ }).Get());
+ if(FAILED(hr)){acclose();return FALSE;}
+ return TRUE;
+}
+
 BOOL WINAPI DllMain(HINSTANCE h,DWORD reason,LPVOID){if(reason==DLL_PROCESS_ATTACH){instance=h;DisableThreadLibraryCalls(h);}return TRUE;}

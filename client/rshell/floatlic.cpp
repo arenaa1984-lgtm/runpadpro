@@ -746,6 +746,38 @@ static LRESULT CALLBACK ArenaListProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
   return result;
 }
 
+// WebView2 is a presentation-only overlay on the existing modal dialog.
+// The original license list and reservation path remain authoritative.
+static const UINT ARENA33_RESULT=WM_APP+0x233;
+static const UINT ARENA33_TIMER=0xA33;
+static unsigned long arena33Serial=0;
+typedef BOOL (__cdecl *Arena33OpenFn)(HWND,const int*,int,int,int,unsigned long);
+typedef void (__cdecl *Arena33CloseFn)(HWND);
+static void Arena33Close(HWND w){
+  KillTimer(w,ARENA33_TIMER);
+  RemovePropA(w,"ARENA33_SERIAL");
+  HMODULE mod=GetModuleHandleW(L"arena-webview2.dll");
+  Arena33CloseFn fn=mod?(Arena33CloseFn)GetProcAddress(mod,"Arena33AccountsClose"):NULL;
+  if(fn)fn(w);
+}
+static void Arena33Controls(HWND w,BOOL show){
+  const int ids[]={IDC_COMBO1,IDOK,IDCANCEL};
+  for(int k=0;k<3;++k)ShowWindow(GetDlgItem(w,ids[k]),show?SW_SHOW:SW_HIDE);
+  if(show)SetFocus(GetDlgItem(w,IDC_COMBO1));
+}
+static void Arena33Open(HWND w,const std::vector<int>& list,int selected,int game){
+  if(list.empty()||list.size()>5000||game<0||game>3)return;
+  HMODULE mod=GetModuleHandleW(L"arena-webview2.dll");
+  Arena33OpenFn fn=mod?(Arena33OpenFn)GetProcAddress(mod,"Arena33AccountsOpen"):NULL;
+  if(!fn)return;
+  if(++arena33Serial==0)++arena33Serial;
+  if(!SetPropA(w,"ARENA33_SERIAL",(HANDLE)(ULONG_PTR)arena33Serial))return;
+  if(!fn(w,&list[0],(int)list.size(),selected,game,arena33Serial)){
+    Arena33Close(w);return;
+  }
+  SetTimer(w,ARENA33_TIMER,7000,NULL);
+}
+
 BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
 {
   if ( message==WM_INITDIALOG )
@@ -770,10 +802,28 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u041e\u0442\u043c\u0435\u043d\u0430");
        SetFocus(list);
        if(i->timeout_sec>=0)SetTimer(hwnd,1,1000,NULL);
+       else Arena33Open(hwnd,*i->list,i->def_idx,i->arena_game);
        return FALSE;
      }
 
   TLICSELINFO *i=(TLICSELINFO*)GetPropA(hwnd,"_info");
+  if(message==WM_TIMER&&wParam==ARENA33_TIMER){
+    Arena33Close(hwnd);Arena33Controls(hwnd,TRUE);return TRUE;
+  }
+  if(message==ARENA33_RESULT){
+    ULONG_PTR serial=(ULONG_PTR)GetPropA(hwnd,"ARENA33_SERIAL");
+    if(!serial||serial!=(ULONG_PTR)lParam||!i)return TRUE;
+    int selected=(int)(INT_PTR)wParam;
+    if(selected==-3){KillTimer(hwnd,ARENA33_TIMER);Arena33Controls(hwnd,FALSE);return TRUE;}
+    if(selected==-2){Arena33Close(hwnd);Arena33Controls(hwnd,TRUE);return TRUE;}
+    if(selected==-1){Arena33Close(hwnd);EndDialog(hwnd,-1);return TRUE;}
+    if(selected>=0&&selected<(int)i->list->size()){
+      Arena33Close(hwnd);
+      // Same index returned by the original listbox. No new reservation API.
+      EndDialog(hwnd,selected);
+    }
+    return TRUE;
+  }
   int game=i?i->arena_game:0;
   static const COLORREF accents[]={RGB(250,161,55),RGB(242,190,52),RGB(105,205,117),RGB(246,113,91)};
   static const LPCWSTR headers[]={L"CS2 PRIME ACCOUNTS",L"PUBG ACCOUNTS",L"GTA ONLINE ACCOUNTS",L"RUST ACCOUNTS"};
@@ -882,15 +932,15 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
      }
   if ( message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL) )
      {
-       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,-1); return TRUE;
+       Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,-1); return TRUE;
      }
   if ( message==WM_COMMAND && LOWORD(wParam)==IDOK )
      {
        int selected=(int)SendDlgItemMessage(hwnd,IDC_COMBO1,LB_GETCURSEL,0,0);
        if ( !i || selected<0 || selected>=(int)i->list->size() ) return TRUE;
-       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,selected); return TRUE;
+       Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,selected); return TRUE;
      }
-  if ( message==WM_DESTROY ) { KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); }
+  if ( message==WM_DESTROY ) { Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); }
   return FALSE;
 }
 
