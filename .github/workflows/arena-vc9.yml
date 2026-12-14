@@ -1,4 +1,4 @@
-name: ARENA 2.1 desktop TEST
+name: ARENA 2.2 native Internet bridge
 on:
   push:
     branches: [arena-2-desktop]
@@ -88,22 +88,10 @@ jobs:
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
-          Copy-Item 'client/themes_src/arena2/index.html','client/themes_src/arena2/arena2.css','client/themes_src/arena2/arena2.js' 'vc9-package/'
-          $games = @{cs2=730;pubg=578080;gta=271590;rust=252490}
-          foreach ($name in $games.Keys) {
-            $id=$games[$name]
-            $out="vc9-package/arena2-$name.jpg"
-            $url="https://cdn.cloudflare.steamstatic.com/steam/apps/$id/library_600x900.jpg"
-            & curl.exe --fail --location --connect-timeout 15 --max-time 30 --output $out $url
-            if ($LASTEXITCODE -ne 0 -or !(Test-Path $out) -or (Get-Item $out).Length -lt 2048) {
-              Remove-Item $out -ErrorAction SilentlyContinue
-              Write-Warning "Cover unavailable: $name; HTML uses a colored fallback."
-            }
-          }
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 2.0 TEST: V7 licensed launch logic preserved. Install on one spare PC. Direct buttons invoke V7 quick/manual/personal paths. Existing Runpad sections remain available. Games button opens the configured network games section or section list. Network switching uses existing uniquely configured shortcuts, including Kazaktelecom/Freedom BAT names, with native confirmation. Router telemetry remains disconnected; actual switch and status must be verified on-site. Application shortcuts depend on Runpad config. Legacy browser rendering and Windows operation require on-site test. Rollback script is stored in backup folder.' | Set-Content 'vc9-package/README.txt'
+          'ARENA 2.2 Internet patch: updates rshell.exe only; preserves the installed 2.2 theme and animations. Uses existing configured shortcuts, otherwise opens the original Internet section. Router telemetry is not connected. Test on one PC. Backup created before replacement.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-2.1-DESKTOP-TEST
+          name: ARENA-2.2-INTERNET-PATCH
           path: vc9-package/
           if-no-files-found: error
