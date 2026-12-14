@@ -1,0 +1,16 @@
+
+/* ARENA 3.0: hardware-composited transforms, not JS positioning loops. */
+.game{transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s ease;will-change:transform}
+.game:hover{transform:translateY(-5px) scale(1.025);z-index:5;box-shadow:0 0 24px currentColor}
+.art img{transition:transform .4s ease,filter .3s ease;object-fit:cover}
+.game:hover .art img{transform:scale(1.045);filter:brightness(1.1)}
+button{transition:background .16s,border-color .16s,transform .12s,box-shadow .16s}
+button:active{transform:scale(.965)}
+#modal{backdrop-filter:blur(18px);transform-origin:center;animation:arena-enter .23s cubic-bezier(.2,.8,.2,1)}
+#shade{backdrop-filter:blur(4px)}
+.slide{animation:arena-slide .35s ease}
+.reward{transition:filter .2s,transform .2s;object-fit:fill}
+.reward:hover{filter:brightness(1.14);transform:scale(1.015)}
+@keyframes arena-enter{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes arena-slide{from{opacity:.25;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -316,15 +316,58 @@ static const struct {
 };
 
 
+// ABI is plain C, same x86 cdecl on VC9 and modern MSVC.
+struct Arena30Host {
+  int (__cdecl *count)();
+  const char* (__cdecl *sheet)(int);
+  const char* (__cdecl *machine)();
+  const char* (__cdecl *location)();
+  const char* (__cdecl *status)();
+  BOOL (__cdecl *blocked)();
+  void (__cdecl *action)(const char*,const char*);
+  void (__cdecl *select)(int,BOOL);
+  void (__cdecl *mouse)();
+};
+static BOOL __cdecl Arena30Blocked(){
+  HWND w=GetActiveSheetWindowHandle();
+  return D_IsPageShaded()||(w&&IsWindowVisible(w)&&!IsIconic(w));
+}
+static const Arena30Host arena30host={
+  D_GetNumSheets,D_GetSheetName,D_GetMachineDesc,D_GetMachineLoc,D_GetStatusString,
+  Arena30Blocked,D_DoShellExec,D_SetSheetActive,D_OnMouseDown
+};
+typedef BOOL (__cdecl *Arena30StartFn)(HWND,const WCHAR*,const Arena30Host*);
+typedef void (__cdecl *Arena30StopFn)();
+static HMODULE arena30module=NULL;
+static Arena30StopFn arena30stop=NULL;
+static void Arena30Stop(){if(arena30stop)arena30stop();}
+static void Arena30Start(HWND parent){
+  WCHAR base[MAX_PATH]={0},dll[MAX_PATH]={0},page[MAX_PATH]={0};
+  if(!parent||!GetModuleFileNameW(NULL,base,MAX_PATH))return;
+  PathRemoveFileSpecW(base);
+  if(lstrlenW(base)>MAX_PATH-64)return;
+  lstrcpyW(dll,base);lstrcatW(dll,L"\\arena-webview2.dll");
+  lstrcpyW(page,base);lstrcatW(page,L"\\default\\themes\\01\\a30.html");
+  if(GetFileAttributesW(page)==INVALID_FILE_ATTRIBUTES)return;
+  if(!arena30module)arena30module=LoadLibraryW(dll);
+  if(!arena30module)return;
+  Arena30StartFn start=(Arena30StartFn)GetProcAddress(arena30module,"Arena30Start");
+  arena30stop=(Arena30StopFn)GetProcAddress(arena30module,"Arena30Stop");
+  if(start&&arena30stop)start(parent,page,&arena30host);
+  // Keep DLL resident for outstanding asynchronous COM callbacks.
+}
+
 CDesk::CDesk(HWND main_window)
 {
   w_main = main_window;
   w_desk = Desk_Create((void*)&g_desk_conn_table,CPathExpander(curr_desktop_theme));
+  Arena30Start(w_desk);
 }
 
 
 CDesk::~CDesk()
 {
+  Arena30Stop();
   Desk_Destroy();
 }
 
@@ -373,7 +416,9 @@ void CDesk::BringToBottom(void)
 
 void CDesk::OnConfigChange(void)
 {
+  Arena30Stop();
   Desk_Navigate(CPathExpander(curr_desktop_theme));
+  Arena30Start(w_desk);
 }
 
 
@@ -390,6 +435,7 @@ void CDesk::OnTimer(void)
 
 void CDesk::OnEndSession()
 {
+  Arena30Stop();
   Desk_OnEndSession();
 }
 
