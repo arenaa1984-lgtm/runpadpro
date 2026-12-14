@@ -1,4 +1,4 @@
-name: ARENA 3.3 Animated Accounts
+name: ARENA 3.3.1 Native Animated Accounts
 on:
   push:
     branches: [arena-3-webview2]
@@ -98,7 +98,7 @@ jobs:
           $info=cmd.exe /d /c $cmd | Out-String
           Write-Host $info
           if($LASTEXITCODE -ne 0){throw 'dumpbin failed'}
-          if(!$info.Contains('14C machine (x86)') -or !$info.Contains('Arena31Start') -or !$info.Contains('Arena31Stop') -or !$info.Contains('Arena33AccountsOpen') -or !$info.Contains('Arena33AccountsClose')){throw 'DLL ABI/export verification failed'}
+          if(!$info.Contains('14C machine (x86)') -or !$info.Contains('Arena31Start') -or !$info.Contains('Arena31Stop')){throw 'DLL ABI/export verification failed'}
       - name: Package test executable and module
         shell: pwsh
         run: |
@@ -108,9 +108,9 @@ jobs:
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-webview2.dll' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 3.3 Animated Accounts. Requires installed 3.1 or 3.2 WebView2 theme. Replaces only EXE and DLL; preserves existing promo and shortcuts. Manual account selector uses real free indices; native fallback. Test on one PC. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
+          'ARENA 3.3.1 Native Animated Accounts. Requires installed 3.1 or 3.2 WebView2 theme. Replaces EXE and restores 3.1 desktop DLL; preserves existing promo and shortcuts. Manual selector uses original native controls and license flow. Test on one PC. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-3.3-ANIMATED-ACCOUNTS
+          name: ARENA-3.3.1-NATIVE-ANIMATED-ACCOUNTS
           path: vc9-package/
           if-no-files-found: error

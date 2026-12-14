@@ -712,16 +712,54 @@ static RECT ArenaPlayRect(const RECT& item)
 }
 
 // The real listbox still owns selection, focus, scrolling and keyboard navigation.
+// Native paint animation, no second browser or changes to license selection.
+static const UINT ARENA34_TIMER=0xA34;
+static COLORREF Arena34Mix(COLORREF a,COLORREF b,int t){
+  if(t<0)t=0;if(t>255)t=255;
+  return RGB((GetRValue(a)*(255-t)+GetRValue(b)*t)/255,
+             (GetGValue(a)*(255-t)+GetGValue(b)*t)/255,
+             (GetBValue(a)*(255-t)+GetBValue(b)*t)/255);
+}
+static int Arena34Age(HWND w,const char* prop,DWORD duration){
+  HANDLE h=GetPropA(w,prop);if(!h)return 255;
+  DWORD age=GetTickCount()-(DWORD)(ULONG_PTR)h;
+  return age>=duration?255:(int)(age*255/duration);
+}
+static void Arena34Hover(HWND w,int row){
+  int old=(int)(INT_PTR)GetPropA(w,"A34_HOVER")-1;if(old==row)return;
+  if(row<0)RemovePropA(w,"A34_HOVER");
+  else SetPropA(w,"A34_HOVER",(HANDLE)(INT_PTR)(row+1));
+  HWND parent=GetParent(w);
+  SetPropA(parent,"A34_CHANGE",(HANDLE)(ULONG_PTR)(GetTickCount()|1));
+  SetTimer(parent,ARENA34_TIMER,20,NULL);
+  InvalidateRect(w,NULL,FALSE);
+}
+static void Arena34Round(HDC dc,RECT r,COLORREF fill,COLORREF edge,int radius){
+  HBRUSH b=CreateSolidBrush(fill);HPEN p=CreatePen(PS_SOLID,1,edge);
+  if(!b||!p){if(b)DeleteObject(b);if(p)DeleteObject(p);ArenaFill(dc,r,fill);return;}
+  HGDIOBJ ob=SelectObject(dc,b),op=SelectObject(dc,p);
+  RoundRect(dc,r.left,r.top,r.right,r.bottom,radius,radius);
+  SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(b);DeleteObject(p);
+}
+
 static LRESULT CALLBACK ArenaListProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
 {
   WNDPROC prev=(WNDPROC)GetPropA(w,"ARENA_OLD_LISTPROC");
   if ( !prev ) return DefWindowProc(w,msg,wp,lp);
   if ( msg==WM_NCDESTROY )
      {
+       RemovePropA(w,"A34_HOVER");
        RemovePropA(w,"ARENA_OLD_LISTPROC");
        SetWindowLongPtr(w,GWLP_WNDPROC,(LONG_PTR)prev);
        return CallWindowProc(prev,w,msg,wp,lp);
      }
+  if(msg==WM_MOUSEMOVE){
+    TRACKMOUSEEVENT t;ZeroMemory(&t,sizeof(t));t.cbSize=sizeof(t);t.dwFlags=TME_LEAVE;t.hwndTrack=w;TrackMouseEvent(&t);
+    DWORD hit=(DWORD)SendMessage(w,LB_ITEMFROMPOINT,0,lp);
+    int row=HIWORD(hit)?-1:LOWORD(hit);
+    if(row>=(int)SendMessage(w,LB_GETCOUNT,0,0))row=-1;
+    Arena34Hover(w,row);
+  }else if(msg==WM_MOUSELEAVE||msg==WM_KILLFOCUS||msg==WM_VSCROLL||msg==WM_MOUSEWHEEL)Arena34Hover(w,-1);
   BOOL play=FALSE;
   int idx=-1;
   if ( msg==WM_LBUTTONUP )
@@ -744,38 +782,6 @@ static LRESULT CALLBACK ArenaListProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
        SendMessage(w,LB_GETCURSEL,0,0)==idx )
      PostMessage(GetParent(w),WM_COMMAND,MAKEWPARAM(IDOK,BN_CLICKED),0);
   return result;
-}
-
-// WebView2 is a presentation-only overlay on the existing modal dialog.
-// The original license list and reservation path remain authoritative.
-static const UINT ARENA33_RESULT=WM_APP+0x233;
-static const UINT ARENA33_TIMER=0xA33;
-static unsigned long arena33Serial=0;
-typedef BOOL (__cdecl *Arena33OpenFn)(HWND,const int*,int,int,int,unsigned long);
-typedef void (__cdecl *Arena33CloseFn)(HWND);
-static void Arena33Close(HWND w){
-  KillTimer(w,ARENA33_TIMER);
-  RemovePropA(w,"ARENA33_SERIAL");
-  HMODULE mod=GetModuleHandleW(L"arena-webview2.dll");
-  Arena33CloseFn fn=mod?(Arena33CloseFn)GetProcAddress(mod,"Arena33AccountsClose"):NULL;
-  if(fn)fn(w);
-}
-static void Arena33Controls(HWND w,BOOL show){
-  const int ids[]={IDC_COMBO1,IDOK,IDCANCEL};
-  for(int k=0;k<3;++k)ShowWindow(GetDlgItem(w,ids[k]),show?SW_SHOW:SW_HIDE);
-  if(show)SetFocus(GetDlgItem(w,IDC_COMBO1));
-}
-static void Arena33Open(HWND w,const std::vector<int>& list,int selected,int game){
-  if(list.empty()||list.size()>5000||game<0||game>3)return;
-  HMODULE mod=GetModuleHandleW(L"arena-webview2.dll");
-  Arena33OpenFn fn=mod?(Arena33OpenFn)GetProcAddress(mod,"Arena33AccountsOpen"):NULL;
-  if(!fn)return;
-  if(++arena33Serial==0)++arena33Serial;
-  if(!SetPropA(w,"ARENA33_SERIAL",(HANDLE)(ULONG_PTR)arena33Serial))return;
-  if(!fn(w,&list[0],(int)list.size(),selected,game,arena33Serial)){
-    Arena33Close(w);return;
-  }
-  SetTimer(w,ARENA33_TIMER,7000,NULL);
 }
 
 BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
@@ -802,26 +808,16 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u041e\u0442\u043c\u0435\u043d\u0430");
        SetFocus(list);
        if(i->timeout_sec>=0)SetTimer(hwnd,1,1000,NULL);
-       else Arena33Open(hwnd,*i->list,i->def_idx,i->arena_game);
+       SetPropA(hwnd,"A34_START",(HANDLE)(ULONG_PTR)(GetTickCount()|1));
+       SetTimer(hwnd,ARENA34_TIMER,20,NULL);
        return FALSE;
      }
 
   TLICSELINFO *i=(TLICSELINFO*)GetPropA(hwnd,"_info");
-  if(message==WM_TIMER&&wParam==ARENA33_TIMER){
-    Arena33Close(hwnd);Arena33Controls(hwnd,TRUE);return TRUE;
-  }
-  if(message==ARENA33_RESULT){
-    ULONG_PTR serial=(ULONG_PTR)GetPropA(hwnd,"ARENA33_SERIAL");
-    if(!serial||serial!=(ULONG_PTR)lParam||!i)return TRUE;
-    int selected=(int)(INT_PTR)wParam;
-    if(selected==-3){KillTimer(hwnd,ARENA33_TIMER);Arena33Controls(hwnd,FALSE);return TRUE;}
-    if(selected==-2){Arena33Close(hwnd);Arena33Controls(hwnd,TRUE);return TRUE;}
-    if(selected==-1){Arena33Close(hwnd);EndDialog(hwnd,-1);return TRUE;}
-    if(selected>=0&&selected<(int)i->list->size()){
-      Arena33Close(hwnd);
-      // Same index returned by the original listbox. No new reservation API.
-      EndDialog(hwnd,selected);
-    }
+  if(message==WM_TIMER&&wParam==ARENA34_TIMER){
+    InvalidateRect(GetDlgItem(hwnd,IDC_COMBO1),NULL,FALSE);
+    RECT header=ArenaRect(hwnd,0,0,306,48);InvalidateRect(hwnd,&header,FALSE);
+    if(Arena34Age(hwnd,"A34_START",300)==255&&Arena34Age(hwnd,"A34_CHANGE",160)==255)KillTimer(hwnd,ARENA34_TIMER);
     return TRUE;
   }
   int game=i?i->arena_game:0;
@@ -850,6 +846,9 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        ArenaFill(dc,banner,RGB(36,41,48));
        RECT accent=ArenaRect(hwnd,0,0,4,48);
        ArenaFill(dc,accent,accentColor);
+       int progress=Arena34Age(hwnd,"A34_START",300);
+       RECT line=banner;line.top=line.bottom-2;line.right=line.left+(line.right-line.left)*progress/255;
+       ArenaFill(dc,line,accentColor);
        RECT slash=ArenaRect(hwnd,253,0,306,48);
        POINT poly[4]={{slash.left+ArenaPixels(hwnd,12),slash.top},{slash.right,slash.top},
                       {slash.right,slash.bottom},{slash.left,slash.bottom}};
@@ -859,7 +858,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
        Polygon(dc,poly,4);
        SelectObject(dc,ob); SelectObject(dc,op); DeleteObject(brush); DeleteObject(pen);
        ArenaText(dc,ArenaRect(hwnd,12,5,248,28),headers[game],accentColor,FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER);
-       ArenaText(dc,ArenaRect(hwnd,13,28,246,44),L"ARENA 5x5  /  CLUB ACCOUNTS",RGB(200,206,215),FW_SEMIBOLD,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
+       ArenaText(dc,ArenaRect(hwnd,13,28,246,44),L"ARENA 5x5  /  ANIMATED ACCOUNTS 3.3.1",RGB(200,206,215),FW_SEMIBOLD,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
        WCHAR status[96];
        wsprintfW(status,L"\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: %d",i?(int)i->list->size():0);
        ArenaText(dc,ArenaRect(hwnd,12,49,130,64),status,ARENA_GREEN,FW_SEMIBOLD,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
@@ -876,14 +875,21 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
             if ( !i || d->itemID==(UINT)-1 || d->itemID>=i->list->size() ) return TRUE;
             RECT r=d->rcItem; r.bottom-=ArenaPixels(hwnd,3);
             BOOL selected=(d->itemState&ODS_SELECTED)!=0;
-            ArenaFill(d->hDC,r,selected?RGB(65,49,33):RGB(39,44,52));
-            RECT stripe=r; stripe.right=stripe.left+ArenaPixels(hwnd,2);
-            ArenaFill(d->hDC,stripe,selected?accentColor:RGB(55,65,73));
+            BOOL hover=((int)(INT_PTR)GetPropA(d->hwndItem,"A34_HOVER")-1==(int)d->itemID);
+            int fade=Arena34Age(hwnd,"A34_CHANGE",160);
+            int intro=Arena34Age(hwnd,"A34_START",300);
+            COLORREF normal=selected?RGB(65,49,33):RGB(39,44,52);
+            COLORREF fill=hover?Arena34Mix(normal,accentColor,fade*45/255):normal;
+            COLORREF edge=selected||hover?accentColor:RGB(62,72,84);
+            Arena34Round(d->hDC,r,Arena34Mix(ARENA_BG,fill,160+intro*95/255),edge,ArenaPixels(hwnd,7));
+            RECT stripe=r;stripe.left+=2;stripe.right=stripe.left+ArenaPixels(hwnd,2);
+            stripe.top+=ArenaPixels(hwnd,3);stripe.bottom-=ArenaPixels(hwnd,3);
+            ArenaFill(d->hDC,stripe,selected||hover?accentColor:RGB(55,65,73));
             int pad=ArenaPixels(hwnd,8);
             int h=d->rcItem.bottom-d->rcItem.top;
             RECT icon=r; icon.left+=pad; icon.right=icon.left+h/2;
             icon.top+=h/4; icon.bottom=icon.top+h/2;
-            ArenaFill(d->hDC,icon,RGB(91,61,34));
+            Arena34Round(d->hDC,icon,RGB(91,61,34),RGB(110,76,45),ArenaPixels(hwnd,6));
             ArenaText(d->hDC,icon,game==0?L"P":L"A",accentColor,FW_BOLD,ArenaPixels(hwnd,10),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
             RECT label=r; label.left=icon.right+pad; label.right=ArenaPlayRect(d->rcItem).left-pad;
             label.top+=h/10; label.bottom=r.top+h/2;
@@ -892,7 +898,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
             label.top=r.top+h/2; label.bottom=r.bottom;
             ArenaText(d->hDC,label,L"\u0414\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0434\u043b\u044f \u0438\u0433\u0440\u044b",ARENA_GREEN,FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
             RECT play=ArenaPlayRect(d->rcItem);
-            ArenaFill(d->hDC,play,accentColor);
+            Arena34Round(d->hDC,play,hover?Arena34Mix(accentColor,RGB(255,255,255),fade*45/255):accentColor,accentColor,ArenaPixels(hwnd,6));
             ArenaText(d->hDC,play,L"\u0418\u0433\u0440\u0430\u0442\u044c",RGB(23,23,23),FW_BOLD,ArenaPixels(hwnd,9),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
             if ( d->itemState&ODS_FOCUS ) { RECT focus=r; InflateRect(&focus,-3,-3); DrawFocusRect(d->hDC,&focus); }
             return TRUE;
@@ -902,7 +908,8 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
             BOOL primary=d->CtlID==IDOK;
             COLORREF color=primary?accentColor:RGB(47,53,62);
             if ( d->itemState&ODS_SELECTED ) color=primary?RGB(218,126,34):RGB(60,66,76);
-            ArenaFill(d->hDC,d->rcItem,color);
+            ArenaFill(d->hDC,d->rcItem,ARENA_BG);
+            Arena34Round(d->hDC,d->rcItem,color,color,ArenaPixels(hwnd,7));
             WCHAR label[100];
             if ( primary && i && i->timeout_sec>=0 )
                wsprintfW(label,L"\u0418\u0433\u0440\u0430\u0442\u044c (%d \u0441\u0435\u043a.)",i->timeout_sec);
@@ -932,15 +939,15 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
      }
   if ( message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL) )
      {
-       Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,-1); return TRUE;
+       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,-1); return TRUE;
      }
   if ( message==WM_COMMAND && LOWORD(wParam)==IDOK )
      {
        int selected=(int)SendDlgItemMessage(hwnd,IDC_COMBO1,LB_GETCURSEL,0,0);
        if ( !i || selected<0 || selected>=(int)i->list->size() ) return TRUE;
-       Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,selected); return TRUE;
+       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,selected); return TRUE;
      }
-  if ( message==WM_DESTROY ) { Arena33Close(hwnd); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); }
+  if ( message==WM_DESTROY ) { KillTimer(hwnd,ARENA34_TIMER); RemovePropA(hwnd,"A34_START"); RemovePropA(hwnd,"A34_CHANGE"); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); }
   return FALSE;
 }
 
