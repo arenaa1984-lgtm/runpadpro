@@ -12,7 +12,7 @@ function ArenaPrime() {
     arenaPrimeLastClick = now;
     try {
         ArenaClose();
-        window.external.doShellExec('arena-internal:cs2-prime', '');
+        window.external.doShellExec('arena-internal:cs2-prime');
     } catch (e) {
         arenaPrimeLastClick = 0;
         return ArenaPrimeError('Native Runpad CS2 PRIME command failed.');

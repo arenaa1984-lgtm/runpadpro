@@ -86,12 +86,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
-          Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/'
+          Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'client/themes_src/arena/arena-cs2.js' 'vc9-package/'
-          'Unsigned VC9 native CS2 PRIME test. The existing ARENA theme must load arena-cs2.js and call ArenaPrime() from its CS2 PRIME tile. This is a source component, not a complete custom theme. No AHK click emulator or external launcher is included. Existing Runpad licensing and restrictions remain enabled. Test on an isolated client. Runtime compatibility is not verified.' | Set-Content 'vc9-package/README.txt'
+          Copy-Item 'arena-test/INSTALL-PRIME.cmd','arena-test/INSTALL-PRIME.ps1' 'vc9-package/'
+          'Test PC only. Extract all files, close Runpad normally, then run INSTALL-PRIME.cmd as administrator. Installer changes only the existing large CS2 PRIME tile, its JavaScript, and rshell.exe; makes a backup. No new quick-launch icon, AHK clicker, or game-launch BAT. Existing license mechanism remains unchanged. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-Prime-VC9-HTML-TEST
+          name: ARENA-CS2-PRIME-TILE
           path: vc9-package/
           if-no-files-found: error

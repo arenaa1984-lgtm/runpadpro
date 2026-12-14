@@ -425,19 +425,6 @@ void CQuickLaunch::LoadItems(void)
            }
       }
 
-  // Keep all original quick-launch items in their original order.
-  // Do not resolve game paths, access game files or scan sheets at startup.
-  qlitems.push_back(CQLItem());
-  CQLItem& prime = qlitems.back();
-  lstrcpy(prime.name,"CS2 Prime - ARENA 5x5");
-  lstrcpy(prime.exe,ARENA_CS2_ACTION);
-  prime.arg[0] = 0;
-  prime.icon_small = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
-  prime.icon_big = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
-  if ( !prime.icon_small )
-     prime.icon_small = CopyIcon(LoadIcon(NULL,IDI_APPLICATION));
-  if ( !prime.icon_big )
-     prime.icon_big = CopyIcon(LoadIcon(NULL,IDI_APPLICATION));
 
 }
 
