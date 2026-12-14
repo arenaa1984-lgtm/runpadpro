@@ -481,6 +481,30 @@ void CFloatLic::_Add(CFloatLicSingle *i)
 }
 
 
+// Optional modern UI, compiled separately from the legacy VC9 shell.
+// No license credentials or server commands cross this boundary.
+static int ArenaWebSelect(HWND owner,const std::vector<int>& ids,int total,int default_index)
+{
+  if (ids.empty()) return -1;
+  static HMODULE module = NULL;
+  if (!module) {
+    WCHAR path[MAX_PATH];
+    DWORD len=GetModuleFileNameW(NULL,path,MAX_PATH);
+    if (!len || len>=MAX_PATH) return -2;
+    WCHAR *name=wcsrchr(path,L'\\');
+    if (!name || (name-path)+1+23>=MAX_PATH) return -2;
+    lstrcpyW(name+1,L"ArenaWebSelector.dll");
+    module=LoadLibraryExW(path,NULL,LOAD_WITH_ALTERED_SEARCH_PATH);
+  }
+  if (!module) return -2;
+  typedef int (WINAPI *SelectFn)(HWND,const int*,int,int,int);
+  SelectFn select=(SelectFn)GetProcAddress(module,"ArenaSelect");
+  if (!select) return -2;
+  // Keep module loaded while WebView2 asynchronous callbacks may remain pending.
+  int result=select(owner,&ids[0],(int)ids.size(),total,default_index);
+  return result>=0 && result<(int)ids.size() ? result : (result==-2 ? -2 : -1);
+}
+
 CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,BOOL arena_prime)
 {
   CFloatLicSingle *item = NULL;
@@ -570,8 +594,11 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                      i.def_idx = rand() % freelics.size();  // select random by default
                                      i.timeout_sec = 6;
 
-                                     int sel_idx =  b_do_not_promt ? i.def_idx :
-                                                        DialogBoxParam(our_instance,MAKEINTRESOURCE(arena_prime?IDD_ARENA_LICSELECT:IDD_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
+                                     int sel_idx = b_do_not_promt ? i.def_idx : -2;
+                                     if (!b_do_not_promt && arena_prime)
+                                        sel_idx = ArenaWebSelect(GetMainWnd(),freelics,(int)m_lics.size(),i.def_idx);
+                                     if (sel_idx == -2)
+                                        sel_idx = (int)DialogBoxParam(our_instance,MAKEINTRESOURCE(arena_prime?IDD_ARENA_LICSELECT:IDD_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
 
                                      if ( sel_idx >= 0 && sel_idx < freelics.size() )
                                         {

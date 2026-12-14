@@ -1,8 +1,8 @@
-name: ARENA legacy VC9 x86
+name: ARENA WebView2 hybrid x86
 on:
   push:
-    branches: [arena-build-test]
-    paths: ['.github/workflows/arena-vc9.yml', 'client/rshell/**', 'client/themes_src/arena/**']
+    branches: [arena-webview2-test]
+    paths: ['.github/workflows/arena-vc9.yml', 'client/rshell/**', 'client/themes_src/arena/**', 'arena-webview2/**', 'arena-test/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -81,17 +81,31 @@ jobs:
           dumpbin /headers /dependents arena-rshell-vc9.exe > vc9-build-info.txt
           if errorlevel 1 exit /b 1
           type vc9-build-info.txt
-      - name: Package unsigned test executable only
+      - name: Build WebView2 selector with modern MSVC x86
+        shell: cmd
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory "%RUNNER_TEMP%\arena-nuget" -NonInteractive
+          if errorlevel 1 exit /b 1
+          set "WV=%RUNNER_TEMP%\arena-nuget\Microsoft.Web.WebView2.1.0.2903.40\build\native"
+          for /f "usebackq delims=" %%i in ("%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath) do set "VS=%%i"
+          if not defined VS exit /b 1
+          call "%VS%\VC\Auxiliary\Build\vcvars32.bat"
+          if errorlevel 1 exit /b 1
+          cl /nologo /LD /MT /EHsc /std:c++17 /utf-8 /O2 /I"%WV%\include" arena-webview2\selector.cpp /link /OUT:ArenaWebSelector.dll "%WV%\x86\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib user32.lib shell32.lib shlwapi.lib advapi32.lib version.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /exports ArenaWebSelector.dll
+      - name: Package hybrid test
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
+          Copy-Item 'ArenaWebSelector.dll' 'vc9-package/'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces only rshell.exe and makes a backup. New native CS2 account dialog; other games and license logic unchanged. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
+          'Test PC with previously working ARENA PRIME tile only. Extract all files, close Runpad normally, then run INSTALL-ACCOUNTS.cmd as administrator. Replaces rshell.exe and adds ArenaWebSelector.dll with backup. Requires installed Edge WebView2 Runtime. Native selector fallback on initialization failure; no automatic selection in modern dialog. Runtime compatibility unverified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-CS2-ACCOUNTS-V2
+          name: ARENA-CS2-WEBVIEW2-TEST
           path: vc9-package/
           if-no-files-found: error
