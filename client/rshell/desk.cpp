@@ -349,6 +349,9 @@ static void Arena30Start(HWND parent){
   lstrcpyW(dll,base);lstrcatW(dll,L"\\arena-webview2.dll");
   lstrcpyW(page,base);lstrcatW(page,L"\\default\\themes\\01\\a30.html");
   if(GetFileAttributesW(page)==INVALID_FILE_ATTRIBUTES)return;
+  CPathExpander exp(curr_desktop_theme);
+  const char* theme=exp.GetPath();
+  if(IsStrEmpty(theme)||lstrcmpi(PathFindFileName(theme),"index.html"))return;
   if(!arena30module)arena30module=LoadLibraryW(dll);
   if(!arena30module)return;
   Arena30StartFn start=(Arena30StartFn)GetProcAddress(arena30module,"Arena30Start");

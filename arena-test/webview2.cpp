@@ -111,7 +111,7 @@ static const wchar_t* JS=LR"JS(
   s=e.data;
   if(typeof txt==='function'){txt('machine',s.machine+' '+s.location);OnStatusStringChanged();OnPageShaded();}
  });
- window.addEventListener('load',()=>send('ready'));
+ window.addEventListener('load',()=>{if(typeof ArenaInit==='function' && typeof OnPageShaded==='function' && typeof action==='function' && typeof socialOpen==='function' && document.getElementById('cards'))send('ready');});
  document.addEventListener('contextmenu',e=>e.preventDefault());
  document.addEventListener('dragstart',e=>e.preventDefault());
  document.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.key==='F12')e.preventDefault();});

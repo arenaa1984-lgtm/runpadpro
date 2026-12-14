@@ -35,9 +35,9 @@ Write-Host 'Previous version restored.'
   $html=[IO.File]::ReadAllText((Join-Path $theme 'index.html'))
   $js=[IO.File]::ReadAllText((Join-Path $theme 'a22.js'))
   if(!$html.Contains('a22.js') -or !$js.Contains('window.external')){throw 'Unexpected theme format. Nothing installed.'}
-  $html=$html.Replace('a22.js','a30.js').Replace('</head>','<meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self'' ''unsafe-inline''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data:; object-src ''none''; frame-src ''none''; connect-src ''none''; base-uri ''none''"><link rel="stylesheet" href="a30-extra.css"></head>').Replace('ARENA 2.2','ARENA 3.0 / WebView2')
+  $html=$html.Replace('a22.js','a30.js').Replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self'' ''unsafe-inline''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data:; object-src ''none''; frame-src ''none''; connect-src ''none''; base-uri ''none''">').Replace('</head>','<link rel="stylesheet" href="a30-extra.css"></head>').Replace('ARENA 2.2','ARENA 3.0 / WebView2')
   $js=$js.Replace('window.external','window.arenaBridge')
-  $js += "nfunction hoverCard(el,on){}"
+  $js += [Environment]::NewLine + 'function hoverCard(el,on){}' + [Environment]::NewLine
   $enc=New-Object System.Text.UTF8Encoding($false)
   [IO.File]::WriteAllText((Join-Path $theme 'a30.html'),$html,$enc)
   [IO.File]::WriteAllText((Join-Path $theme 'a30.js'),$js,$enc)
