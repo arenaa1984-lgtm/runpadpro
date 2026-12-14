@@ -1,0 +1,95 @@
+name: ARENA legacy VC9 x86
+on:
+  push:
+    branches: [arena-build-test]
+    paths: ['.github/workflows/arena-vc9.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  legacy:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve and verify original Microsoft SDK 7.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iso = Join-Path $env:RUNNER_TEMP 'GRMSDK_EN_DVD.iso'
+          $urls = @(
+            'https://download.microsoft.com/download/2/E/9/2E911956-F90F-4BFB-8231-E292A7B6F287/GRMSDK_EN_DVD.iso',
+            'https://web.archive.org/web/20130206094321id_/https://download.microsoft.com/download/2/E/9/2E911956-F90F-4BFB-8231-E292A7B6F287/GRMSDK_EN_DVD.iso'
+          )
+          $valid = $false
+          foreach ($url in $urls) {
+            & curl.exe --fail --location --retry 1 --connect-timeout 25 --max-time 600 --output $iso $url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $iso)) {
+              if ((Get-FileHash $iso -Algorithm SHA1).Hash -eq '8695F5E6810D84153181695DA78850988A923F4E') { $valid = $true; break }
+            }
+            Remove-Item $iso -Force -ErrorAction SilentlyContinue
+          }
+          if (-not $valid) { throw 'No verified original SDK ISO available; refusing unverified tools.' }
+          $root = Join-Path $env:RUNNER_TEMP 'sdk70'
+          & 7z x $iso "-o$root" -y
+          if ($LASTEXITCODE -ne 0) { throw 'SDK extraction failed' }
+          "SDK_MEDIA=$root" >> $env:GITHUB_ENV
+      - name: Install SDK 7.0 native components
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('WinSDK','WinSDKBuild','WinSDKInterop','WinSDKTools','WinSDKWin32Tools','vc_stdx86')) {
+            $dir = Get-ChildItem $env:SDK_MEDIA -Directory -Recurse | Where-Object Name -eq $name | Select-Object -First 1
+            if (-not $dir) { Write-Warning "Missing component $name"; continue }
+            foreach ($msi in (Get-ChildItem $dir.FullName -Filter '*.msi' -File)) {
+              $log = Join-Path $env:RUNNER_TEMP ($msi.BaseName + '.log')
+              $p = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $msi.FullName + '"'), '/qn', '/norestart', '/l*v', ('"' + $log + '"')) -Wait -PassThru
+              Write-Host "$name exit: $($p.ExitCode)"
+              if ($p.ExitCode -notin @(0,3010,1641)) { Get-Content $log -Tail 30; Write-Warning "Component $name failed" }
+            }
+          }
+          $vc = Join-Path ( ${env:ProgramFiles(x86)} ) 'Microsoft Visual Studio 9.0\VC'
+          $sdk = @("$env:ProgramFiles\Microsoft SDKs\Windows\v7.0", "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows\v7.0") | Where-Object { Test-Path "$_\Include\windows.h" } | Select-Object -First 1
+          if (-not (Test-Path "$vc\bin\cl.exe") -or -not $sdk) { throw 'VC9 compiler or SDK headers unavailable.' }
+          if (-not (Test-Path "$vc\include\stdio.h")) { throw 'VC9 C runtime headers unavailable.' }
+          "VC9_ROOT=$vc" >> $env:GITHUB_ENV
+          "SDK70_ROOT=$sdk" >> $env:GITHUB_ENV
+      - name: Compile with verified VC9 x86
+        shell: cmd
+        working-directory: client/rshell
+        run: |
+          @echo off
+          set "PATH=%VC9_ROOT%\bin;%VC9_ROOT%\..\Common7\IDE;%SDK70_ROOT%\bin;%SystemRoot%\system32;%SystemRoot%"
+          set "INCLUDE=%VC9_ROOT%\include;%SDK70_ROOT%\include"
+          set "LIB=%VC9_ROOT%\lib;%SDK70_ROOT%\lib"
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "LIBPATH="
+          > "%TEMP%\verify-vc9.cpp" echo #if _MSC_VER != 1500 ^|^| !defined^(_M_IX86^)
+          >> "%TEMP%\verify-vc9.cpp" echo #error Not VC9 x86
+          >> "%TEMP%\verify-vc9.cpp" echo #endif
+          cl /nologo /c /Fo"%TEMP%\verify-vc9.obj" "%TEMP%\verify-vc9.cpp"
+          if errorlevel 1 exit /b 1
+          rc /nologo resource.rc
+          if errorlevel 1 exit /b 1
+          cl -Fearena-rshell-vc9.exe -nologo -DNDEBUG /O2t /EHsc /MT /MP *.cpp -link /MACHINE:X86 /BASE:0x01000000 /TSAWARE /SUBSYSTEM:WINDOWS,5.00 kernel32.lib user32.lib gdi32.lib winmm.lib shlwapi.lib shell32.lib comdlg32.lib advapi32.lib ole32.lib oleaut32.lib ws2_32.lib comctl32.lib imm32.lib wininet.lib opengl32.lib glu32.lib vfw32.lib msimg32.lib userenv.lib winspool.lib gdiplus.lib strmiids.lib wtsapi32.lib psapi.lib setupapi.lib .\hook\rshelper.lib ..\rp_shared\rp_shared.lib nvidia\nvapi.lib resource.res
+          if errorlevel 1 exit /b 1
+          if not exist arena-rshell-vc9.exe exit /b 1
+          dumpbin /headers /dependents arena-rshell-vc9.exe > vc9-build-info.txt
+          if errorlevel 1 exit /b 1
+          type vc9-build-info.txt
+      - name: Package unsigned test executable only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
+          Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/'
+          Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
+          'Unsigned legacy VC9 test. Do not replace your working shell. Test in an isolated VM first. Runtime compatibility has not been verified.' | Set-Content 'vc9-package/README.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-CS2-Prime-VC9-TEST
+          path: vc9-package/
+          if-no-files-found: error
