@@ -52,7 +52,7 @@ void CloseRulesWindow(void);
 void ShowRulesWindow(const char *s);
 BOOL IsExtensionAllowed(const char *path);
 BOOL ExecutionMustBeProtectedBecauseClientNotLoaded(void);
-void RunProgram(const CShortcut *p_shortcut,BOOL checkext,const CSheet *p_sheet,BOOL add2stat);
+void RunProgram(const CShortcut *p_shortcut,BOOL checkext,const CSheet *p_sheet,BOOL add2stat,BOOL arena_prime=FALSE);
 void SetSheetActiveByIdx(int idx, BOOL active);
 void SetSheetActiveByName(const char *desname);
 void SheetsSelectPopup();

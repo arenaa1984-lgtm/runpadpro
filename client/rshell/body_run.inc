@@ -67,7 +67,7 @@ static void RunBatScript(const char *cwd,const char *token)
 }
 
 
-void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL add2stat)
+void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL add2stat,BOOL arena_prime)
 {
   if ( !shortcut )
      return;
@@ -205,7 +205,7 @@ void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL
 
   if ( !IsStrEmpty(rsh.GetFloatLic()) )
      {
-       fl = CFloatLic::Execute(rsh.GetFloatLic(),"FLOATLIC");
+       fl = CFloatLic::Execute(rsh.GetFloatLic(),"FLOATLIC",arena_prime);
        if ( !fl )
           return;
        else
@@ -231,7 +231,7 @@ void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL
   SetEnvironmentVariable("__COMPAT_LAYER",NULL);
 
 //  if ( !lstrcmpi(PathFindFileName(path),"LA2.exe") || !lstrcmpi(PathFindFileName(path),"L2.exe") || !lstrcmpi(PathFindFileName(path),"LineageII.exe") || !lstrcmpi(PathFindFileName(path),"Lineage II.exe") ||
-//       StrStrI(rsh.GetName(),"Lineage") || StrStrI(rsh.GetName(),"LA2") || StrStrI(rsh.GetName(),"Ëèíåéêà") )
+//       StrStrI(rsh.GetName(),"Lineage") || StrStrI(rsh.GetName(),"LA2") || StrStrI(rsh.GetName(),"Ã‹Ã¨Ã­Ã¥Ã©ÃªÃ ") )
 //     {
 //       ExecExplorerUmulator4LA2();
 //     }

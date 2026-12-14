@@ -40,6 +40,7 @@
 #define IDD_TURNSHELLON                 136
 #define IDD_CAD                         139
 #define IDD_LICSELECT                   140
+#define IDD_ARENA_LICSELECT             141
 
 #define IDT_WCBLACK                     129
 #define IDT_ABOUT			130

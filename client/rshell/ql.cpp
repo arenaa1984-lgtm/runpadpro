@@ -75,7 +75,7 @@ void RunArenaPrime()
      }
   // The original RunProgram handles session restrictions, FLOATLIC,
   // the configured AutoHotkey/Steam command and license tracking.
-  RunProgram(sh,FALSE,sheet,TRUE);
+  RunProgram(sh,FALSE,sheet,TRUE,TRUE);
 }
 
 

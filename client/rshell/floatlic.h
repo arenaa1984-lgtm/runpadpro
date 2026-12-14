@@ -77,7 +77,7 @@ class CFloatLic
 
           static void Poll();
           static void Add(CFloatLicSingle *i);
-          static CFloatLicSingle* Execute(const char *serverpath,const char *envname);
+          static CFloatLicSingle* Execute(const char *serverpath,const char *envname,BOOL arena_prime=FALSE);
           static void OnServerAck(const CNetCmd& cmd);
           static void OnClientReq(const CNetCmd& cmd,unsigned src_guid);
           static void OnClientAck(const CNetCmd& cmd);
@@ -88,7 +88,7 @@ class CFloatLic
           
           void _Poll();
           void _Add(CFloatLicSingle *i);
-          CFloatLicSingle* _Execute(const char *serverpath,const char *envname);
+          CFloatLicSingle* _Execute(const char *serverpath,const char *envname,BOOL arena_prime);
           void _OnServerAck(const CNetCmd& cmd);
           void _OnClientReq(const CNetCmd& cmd,unsigned src_guid);
           void _OnClientAck(const CNetCmd& cmd);
@@ -99,6 +99,7 @@ class CFloatLic
           BOOL DlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam);
           static BOOL CALLBACK DlgSelProcWrapper(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam);
           BOOL DlgSelProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam);
+          BOOL DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam);
 };
 
 
