@@ -1,4 +1,4 @@
-name: ARENA 2.2 native Internet bridge
+name: ARENA 2.2 original provider shortcuts
 on:
   push:
     branches: [arena-2-desktop]
@@ -89,9 +89,9 @@ jobs:
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/rshell.exe'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 2.2 Internet patch: updates rshell.exe only; preserves the installed 2.2 theme and animations. Uses existing configured shortcuts, otherwise opens the original Internet section. Router telemetry is not connected. Test on one PC. Backup created before replacement.' | Set-Content 'vc9-package/README.txt'
+          'ARENA 2.2 Internet patch: updates rshell.exe only; preserves the installed 2.2 theme and animations. Prioritizes original provider selection section (Vybor interneta); runs existing unique shortcut with original parameters, otherwise opens that section. No router changes. Router telemetry is not connected. Test on one PC. Backup created before replacement.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-2.2-INTERNET-PATCH
+          name: ARENA-2.2-PROVIDER-PATCH
           path: vc9-package/
           if-no-files-found: error

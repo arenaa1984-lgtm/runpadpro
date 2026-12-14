@@ -381,18 +381,36 @@ static BOOL ArenaNetworkFile(const char *path,int tool)
 }
 // The original section is opened using the same enabled-index route as
 // window.external.setSheetActive. Do not bypass its access restrictions.
-static BOOL ArenaOpenInternetSheet()
+// Dedicated provider section outranks generic Internet / browser sections.
+static BOOL ArenaIsProviderSheet(const CSheet *sheet)
 {
-  int idx=0,found=-1,count=0;
+  WCHAR n[256]={0};
+  if(!MultiByteToWideChar(CP_ACP,0,sheet->GetName(),-1,n,256))return FALSE;
+  std::wstring key;
+  for(int i=0;n[i];++i){
+    WCHAR c=n[i];
+    if(c==L' '||c==L'-'||c==L'_'||c==L'/'||c==L':')continue;
+    key+=c;
+  }
+  return !lstrcmpiW(key.c_str(),L"\u0412\u044b\u0431\u043e\u0440\u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442\u0430")||
+         !lstrcmpiW(key.c_str(),L"\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442\u0430")||
+         !lstrcmpiW(key.c_str(),L"\u0412\u044b\u0431\u043e\u0440\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430")||
+         !lstrcmpiW(key.c_str(),L"Internetselection");
+}
+static BOOL ArenaOpenInternetSheet(BOOL providers=FALSE)
+{
+  int idx=0,found=-1,count=0,best=0;
   SYSTEMTIME st;GetLocalTime(&st);
   for(int n=0;n<g_content.GetCount();++n){
     const CSheet *sheet=&g_content[n];
     if(!sheet->IsCurrentlyEnabled(&st))continue;
     WCHAR name[256]={0};
     MultiByteToWideChar(CP_ACP,0,sheet->GetName(),-1,name,256);
-    if(sheet->IsInternetSheet()||!lstrcmpiW(name,L"\u0418\u043d\u0442\u0435\u0440\u043d\u0435\u0442")||!lstrcmpiW(name,L"Internet")){
-      found=idx;++count;
-    }
+    BOOL dedicated=ArenaIsProviderSheet(sheet);
+    BOOL internet=sheet->IsInternetSheet()||!lstrcmpiW(name,L"\u0418\u043d\u0442\u0435\u0440\u043d\u0435\u0442")||!lstrcmpiW(name,L"Internet");
+    int rank=providers?(dedicated?2:internet?1:0):(internet&&!dedicated?2:0);
+    if(rank>best){best=rank;found=idx;count=1;}
+    else if(rank&&rank==best)++count;
     ++idx;
   }
   if(count==1){PostMessage(GetMainWnd(),RS_SETSHEETACTIVEBYIDX,found,TRUE);return TRUE;}
@@ -437,9 +455,15 @@ void RunArenaDesktopTool(int tool)
   if(!ArenaConfirmNetwork(tool))return;
   const CShortcut *found=NULL;const CSheet *foundSheet=NULL;
   int count=0,best=0;
+  BOOL hasProviderSheet=FALSE;
+  if(tool>=5)for(int n=0;n<g_content.GetCount();++n){
+    const CSheet *sheet=&g_content[n];
+    if(sheet->IsCurrentlyEnabled()&&ArenaIsProviderSheet(sheet))hasProviderSheet=TRUE;
+  }
   for(int n=0;n<g_content.GetCount();++n){
     const CSheet *sheet=&g_content[n];
     if(!sheet->IsCurrentlyEnabled()||(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()))continue;
+    if(tool>=5&&hasProviderSheet&&!ArenaIsProviderSheet(sheet))continue;
     for(int k=0;k<sheet->GetCount();++k){
       const CShortcut& sh=(*sheet)[k];
       if(!IsStrEmpty(sh.GetFloatLic()))continue;
@@ -452,6 +476,7 @@ void RunArenaDesktopTool(int tool)
     }
   }
   if(count==1){RunProgram(found,FALSE,foundSheet,FALSE);return;}
+  if(tool>=5&&hasProviderSheet&&ArenaOpenInternetSheet(TRUE))return;
   if(!count){
     TCFGLIST2& list=user_tools;char path[MAX_PATH]="";int matches=0,top=0;
     for(int n=0;n<list.size();++n){
@@ -465,7 +490,7 @@ void RunArenaDesktopTool(int tool)
     if(matches==1){CShortcut sh("ARENA",path,"");RunProgram(&sh,FALSE,NULL,FALSE);return;}
   }
   if(tool==4||tool>=5){
-    if(ArenaOpenInternetSheet())return;
+    if(ArenaOpenInternetSheet(tool>=5))return;
     // Report names only; never include BAT contents, arguments or credentials.
     std::wstring msg=L"\u041d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d \u043e\u0434\u0438\u043d \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u0439 \u044f\u0440\u043b\u044b\u043a. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f \u043d\u0438\u0436\u0435 \u0438\u043b\u0438 \u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0438\u0441\u0445\u043e\u0434\u043d\u044b\u0439 \u0440\u0430\u0437\u0434\u0435\u043b Runpad.\r\n\r\n";
     int shown=0;
@@ -474,7 +499,7 @@ void RunArenaDesktopTool(int tool)
       const CSheet *sheet=&g_content[n];
       if(!sheet->IsCurrentlyEnabled(&st))continue;
       WCHAR name[256]={0};MultiByteToWideChar(CP_ACP,0,sheet->GetName(),-1,name,256);
-      BOOL internet=sheet->IsInternetSheet()||!lstrcmpiW(name,L"\u0418\u043d\u0442\u0435\u0440\u043d\u0435\u0442")||!lstrcmpiW(name,L"Internet");
+      BOOL internet=sheet->IsInternetSheet()||ArenaIsProviderSheet(sheet)||!lstrcmpiW(name,L"\u0418\u043d\u0442\u0435\u0440\u043d\u0435\u0442")||!lstrcmpiW(name,L"Internet");
       if(!internet)continue;
       msg+=L"[";msg+=name;msg+=L"]\r\n";
       if(sheet->GetRulesPath()[0]&&sheet!=GetActiveSheet()){msg+=L"(\u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0440\u0430\u0437\u0434\u0435\u043b \u0447\u0435\u0440\u0435\u0437 Runpad)\r\n";continue;}
