@@ -417,26 +417,26 @@ void CQuickLaunch::LoadItems(void)
   prime.Load(ARENA_CS2_ACTION,"","CS2 Prime - ARENA 5x5");
   const CSheet *prime_sheet = NULL;
   const CShortcut *prime_shortcut = FindArenaPrimeShortcut(&prime_sheet);
-  HICON small = NULL, big = NULL;
+  HICON primeIconSmall = NULL, primeIconBig = NULL;
   if ( prime_shortcut )
      {
        CRealShortcut real(*prime_shortcut);
        if ( real.GetIconPath()[0] && !IsPictureFile(real.GetIconPath()) )
-          ExtractIconEx(real.GetIconPath(),real.GetIconIdx(),&big,&small,1);
+          ExtractIconEx(real.GetIconPath(),real.GetIconIdx(),&primeIconBig,&primeIconSmall,1);
      }
-  if ( !small )
-     small = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
-  if ( !big )
-     big = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
-  if ( small )
+  if ( !primeIconSmall )
+     primeIconSmall = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
+  if ( !primeIconBig )
+     primeIconBig = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
+  if ( primeIconSmall )
      {
        if ( prime.icon_small ) DestroyIcon(prime.icon_small);
-       prime.icon_small = small;
+       prime.icon_small = primeIconSmall;
      }
-  if ( big )
+  if ( primeIconBig )
      {
        if ( prime.icon_big ) DestroyIcon(prime.icon_big);
-       prime.icon_big = big;
+       prime.icon_big = primeIconBig;
      }
 
   TCFGLIST2 &list = user_tools;
