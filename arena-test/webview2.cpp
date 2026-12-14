@@ -85,7 +85,7 @@ static LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
      wchar_t* end=nullptr;long k=wcstol(cmd.c_str()+6,&end,10);
      if(end&&!*end&&k>=0&&k<s->host.count())s->host.select((int)k,TRUE);
     }else if(allowed(cmd)){
-     std::string a(cmd.begin(),cmd.end());s->host.action(a.c_str(),"");
+     std::string a; a.reserve(cmd.size()); for(wchar_t ch:cmd)a.push_back(static_cast<char>(ch)); s->host.action(a.c_str(),"");
     }
     s->busy=false;
    }return 0;

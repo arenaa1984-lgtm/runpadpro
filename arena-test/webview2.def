@@ -1,4 +1,4 @@
 LIBRARY arena-webview2
 EXPORTS
- Arena30Start=_Arena30Start
- Arena30Stop=_Arena30Stop
+ Arena30Start
+ Arena30Stop
