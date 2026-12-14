@@ -1,6 +1,83 @@
 
 #include "include.h"
 
+/* ARENA: resolve the administrator-configured licensed shortcut at click time.
+   Never launch a generic CS2 executable or invent a license pool. */
+static const char *ARENA_CS2_ACTION = "arena-internal:cs2-prime";
+
+static int ArenaPrimeRank(const CShortcut& sh)
+{
+  if ( IsStrEmpty(sh.GetFloatLic()) )
+     return 0;
+  const char *name = sh.GetName();
+  if ( !lstrcmpi(name,"CS2 Prime") ||
+       !lstrcmpi(name,"CS Prime") ||
+       !lstrcmpi(name,"Counter-Strike 2 Prime") ||
+       !lstrcmpi(name,"Counter Strike 2 Prime") )
+     return 3;
+  if ( StrStrI(name,"prime") &&
+       (StrStrI(name,"cs2") || StrStrI(name,"counter-strike") || StrStrI(name,"counter strike")) )
+     return 2;
+  if ( !lstrcmpi(name,"Counter-Strike 2") ||
+       !lstrcmpi(name,"Counter Strike 2") ||
+       !lstrcmpi(name,"CS2") )
+     return 1;
+  return 0;
+}
+
+static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
+{
+  const CShortcut *found = NULL;
+  int best = 0;
+  BOOL ambiguous = FALSE;
+  *out_sheet = NULL;
+  for ( int n = 0; n < g_content.GetCount(); ++n )
+     {
+       const CSheet *sheet = &g_content[n];
+       if ( !sheet->IsCurrentlyEnabled() ||
+            (sheet->GetRulesPath()[0] && sheet != GetActiveSheet()) )
+          continue;
+       for ( int k = 0; k < sheet->GetCount(); ++k )
+          {
+            const CShortcut& sh = (*sheet)[k];
+            int rank = ArenaPrimeRank(sh);
+            if ( rank > best )
+               {
+                 best = rank;
+                 found = &sh;
+                 *out_sheet = sheet;
+                 ambiguous = FALSE;
+               }
+            else if ( rank && rank == best )
+               ambiguous = TRUE;
+          }
+     }
+  if ( ambiguous )
+     {
+       *out_sheet = NULL;
+       return NULL;
+     }
+  return found;
+}
+
+static void RunArenaPrime()
+{
+  const CSheet *sheet = NULL;
+  const CShortcut *sh = FindArenaPrimeShortcut(&sheet);
+  if ( !sh )
+     {
+       MessageBoxW(GetMainWnd(),
+         L"No unique enabled CS2 Prime shortcut with a configured floating license was found. In Runpad settings, name the licensed game shortcut CS2 Prime. If its section has access rules, open that section first.",
+         L"ARENA 5x5 - CS2 Prime",MB_OK | MB_ICONINFORMATION);
+       return;
+     }
+  // The original RunProgram handles session restrictions, FLOATLIC,
+  // the configured AutoHotkey/Steam command and license tracking.
+  RunProgram(sh,FALSE,sheet,TRUE);
+}
+
+
+
 
 
 CQLItem::CQLItem()
@@ -78,6 +155,11 @@ void CQLItem::Free()
 
 void CQLItem::Execute()
 {
+  if ( !lstrcmpi(exe,ARENA_CS2_ACTION) )
+     {
+       RunArenaPrime();
+       return;
+     }
   CShortcut sh(name,exe,arg);
   RunProgram(&sh,FALSE,NULL,FALSE);
 }
@@ -328,6 +410,34 @@ void CQuickLaunch::OnClick(int message,int wParam,int lParam)
 void CQuickLaunch::LoadItems(void)
 {
   qlitems.clear();
+
+  // First item on the existing native quick-launch bar.
+  qlitems.push_back(CQLItem());
+  CQLItem& prime = qlitems.back();
+  prime.Load(ARENA_CS2_ACTION,"","CS2 Prime - ARENA 5x5");
+  const CSheet *prime_sheet = NULL;
+  const CShortcut *prime_shortcut = FindArenaPrimeShortcut(&prime_sheet);
+  HICON small = NULL, big = NULL;
+  if ( prime_shortcut )
+     {
+       CRealShortcut real(*prime_shortcut);
+       if ( real.GetIconPath()[0] && !IsPictureFile(real.GetIconPath()) )
+          ExtractIconEx(real.GetIconPath(),real.GetIconIdx(),&big,&small,1);
+     }
+  if ( !small )
+     small = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,16,16,LR_SHARED));
+  if ( !big )
+     big = CopyIcon((HICON)LoadImage(our_instance,MAKEINTRESOURCE(IDI_LICMAN),IMAGE_ICON,32,32,LR_SHARED));
+  if ( small )
+     {
+       if ( prime.icon_small ) DestroyIcon(prime.icon_small);
+       prime.icon_small = small;
+     }
+  if ( big )
+     {
+       if ( prime.icon_big ) DestroyIcon(prime.icon_big);
+       prime.icon_big = big;
+     }
 
   TCFGLIST2 &list = user_tools;
   

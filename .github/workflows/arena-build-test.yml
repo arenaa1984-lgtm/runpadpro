@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Compile original 32-bit shell
+      - name: Compile ARENA 32-bit shell
         shell: cmd
         working-directory: client/rshell
         run: |
@@ -39,10 +39,12 @@ jobs:
           foreach ($dll in @('rshelper.dll','rshelper64.dll','rp_shared.dll','rshell.dll','rsexhook.dll','rsexhook64.dll','msvcr90.dll','msvcp90.dll','atl90.dll','rtl70.bpl','vcl70.bpl')) {
             Copy-Item "client/test/$dll" 'arena-test-package/'
           }
+          Copy-Item 'client/rshell/arena-rshell-test.exe' 'arena-test-package/rshell.exe'
+          Copy-Item 'arena-test/INSTALL-TEST.cmd','arena-test/RESTORE-TEST.cmd','arena-test/README.txt' 'arena-test-package/'
           Get-ChildItem 'arena-test-package' | Select-Object Name,Length
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: arena-rshell-test-with-dlls
+          name: ARENA-CS2-Prime-test
           path: arena-test-package/
           if-no-files-found: error
