@@ -2,7 +2,7 @@ name: ARENA legacy VC9 x86
 on:
   push:
     branches: [arena-build-test]
-    paths: ['.github/workflows/arena-vc9.yml']
+    paths: ['.github/workflows/arena-vc9.yml', 'client/rshell/**', 'client/themes_src/arena/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,8 +88,8 @@ jobs:
           New-Item -ItemType Directory -Path 'vc9-package' -Force | Out-Null
           Copy-Item 'client/rshell/arena-rshell-vc9.exe' 'vc9-package/'
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
-          Copy-Item 'arena-test/UPDATE-THEME.cmd','arena-test/UPDATE-THEME.ps1' 'vc9-package/'
-          'Unsigned VC9 HTML bridge test. Includes UPDATE-THEME.cmd for a unique inline CS2 onclick handler only; no theme files are replaced automatically. Existing appearance is preserved. If no unique handler is found, updater stops without changes. Use a copy of the theme and an isolated test PC or VM. Runtime compatibility is not verified.' | Set-Content 'vc9-package/README.txt'
+          Copy-Item 'client/themes_src/arena/arena-cs2.js' 'vc9-package/'
+          'Unsigned VC9 native CS2 PRIME test. The existing ARENA theme must load arena-cs2.js and call ArenaPrime() from its CS2 PRIME tile. This is a source component, not a complete custom theme. No AHK click emulator or external launcher is included. Existing Runpad licensing and restrictions remain enabled. Test on an isolated client. Runtime compatibility is not verified.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
           name: ARENA-CS2-Prime-VC9-HTML-TEST

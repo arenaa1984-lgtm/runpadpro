@@ -62,7 +62,7 @@ static const CShortcut* FindArenaPrimeShortcut(const CSheet **out_sheet)
   return found;
 }
 
-static void RunArenaPrime()
+void RunArenaPrime()
 {
   const CSheet *sheet = NULL;
   const CShortcut *sh = FindArenaPrimeShortcut(&sheet);
