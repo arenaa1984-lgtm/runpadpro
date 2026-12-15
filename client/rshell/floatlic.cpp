@@ -741,17 +741,17 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     PostMessage(hwnd,ARENA_FRAME_RECHECK,0,0);
     for(int n=0;n<ARENA_GRID_COUNT;++n)
     {
-      int x=12+(n%5)*92,y=88+(n/5)*58;
+      int x=12+(n%5)*92,y=130+(n/5)*58;
       RECT r=ArenaRect(hwnd,x,y,x+86,y+52);
       HWND tile=CreateWindowExW(0,L"BUTTON",L"",WS_CHILD|BS_OWNERDRAW|WS_TABSTOP,
         r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)(ARENA_GRID_FIRST+n),our_instance,NULL);
       if(!tile){EndDialog(hwnd,-1);return TRUE;}
     }
-    RECT r=ArenaRect(hwnd,12,214,56,231);
+    RECT r=ArenaRect(hwnd,12,256,56,273);
     if(!CreateWindowExW(0,L"BUTTON",L"<",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_PREV,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
-    r=ArenaRect(hwnd,66,214,110,231);
+    r=ArenaRect(hwnd,66,256,110,273);
     if(!CreateWindowExW(0,L"BUTTON",L">",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_NEXT,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
-    r=ArenaRect(hwnd,264,214,366,235);
+    r=ArenaRect(hwnd,264,256,366,277);
     if(!CreateWindowExW(0,L"BUTTON",L"\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_REFRESH,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
     SetWindowTextW(GetDlgItem(hwnd,IDOK),L"\u0411\u044b\u0441\u0442\u0440\u0430\u044f \u0438\u0433\u0440\u0430");
     SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u0417\u0430\u043a\u0440\u044b\u0442\u044c");
@@ -798,22 +798,22 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
   {
     PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);
     RECT client;GetClientRect(hwnd,&client);ArenaFill(dc,client,RGB(15,20,25));
-    ArenaFill(dc,ArenaRect(hwnd,0,0,480,44),RGB(29,34,40));
-    ArenaFill(dc,ArenaRect(hwnd,0,42,480,44),ARENA_ORANGE);
-    ArenaText(dc,ArenaRect(hwnd,12,5,164,27),L"ARENA 5x5",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,17),DT_SINGLELINE|DT_VCENTER);
-    ArenaText(dc,ArenaRect(hwnd,13,27,164,40),L"CYBERSPORT ARENA",RGB(208,216,226),FW_NORMAL,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
     WCHAR game[260]=L"";
     static const LPCWSTR known[]={L"CS2 PRIME",L"PUBG",L"GTA ONLINE",L"RUST"};
     if(i->arena_game>=0&&i->arena_game<4)lstrcpynW(game,known[i->arena_game],260);
     else MultiByteToWideChar(CP_ACP,0,m_licname.c_str(),-1,game,260);
     if(!game[0])lstrcpyW(game,L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b");
-    ArenaText(dc,ArenaRect(hwnd,178,5,468,26),game,RGB(246,247,249),FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-    ArenaText(dc,ArenaRect(hwnd,178,27,468,40),L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b",RGB(170,180,190),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
+    ArenaArtHeader(hwnd,dc,ArenaRect(hwnd,1,1,479,86),game);
+    ArenaFill(dc,ArenaRect(hwnd,0,84,480,86),ARENA_ORANGE);
+    ArenaText(dc,ArenaRect(hwnd,12,5,230,29),L"ARENA 5x5",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,17),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,12,30,230,43),L"CYBERSPORT ARENA",RGB(208,216,226),FW_NORMAL,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,12,44,230,68),game,RGB(246,247,249),FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    ArenaText(dc,ArenaRect(hwnd,12,69,230,81),L"CLUB ACCOUNTS",RGB(170,180,190),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
     WCHAR status[120];wsprintfW(status,L"\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: %d \u0438\u0437 %d",freeCount,total);
-    ArenaText(dc,ArenaRect(hwnd,12,48,246,77),status,RGB(146,239,99),FW_BOLD,ArenaPixels(hwnd,14),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,12,90,246,119),status,RGB(146,239,99),FW_BOLD,ArenaPixels(hwnd,14),DT_SINGLELINE|DT_VCENTER);
     WCHAR pg[80];wsprintfW(pg,L"\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430 %d / %d",page+1,pages?pages:1);
-    ArenaText(dc,ArenaRect(hwnd,118,214,252,234),pg,RGB(196,205,215),FW_NORMAL,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
-    ArenaText(dc,ArenaRect(hwnd,12,242,468,257),L"\u0417\u0435\u043b\u0451\u043d\u044b\u0439 - \u0441\u0432\u043e\u0431\u043e\u0434\u0435\u043d   |   \u041a\u0440\u0430\u0441\u043d\u044b\u0439 - \u0437\u0430\u043d\u044f\u0442   |   \u041e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u043f\u0435\u0440\u0435\u0434 \u0432\u044b\u0431\u043e\u0440\u043e\u043c",RGB(173,183,193),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,118,256,252,276),pg,RGB(196,205,215),FW_NORMAL,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,12,284,468,299),L"\u0417\u0435\u043b\u0451\u043d\u044b\u0439 - \u0441\u0432\u043e\u0431\u043e\u0434\u0435\u043d   |   \u041a\u0440\u0430\u0441\u043d\u044b\u0439 - \u0437\u0430\u043d\u044f\u0442   |   \u041e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u043f\u0435\u0440\u0435\u0434 \u0432\u044b\u0431\u043e\u0440\u043e\u043c",RGB(173,183,193),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
     HBRUSH border=CreateSolidBrush(ARENA_ORANGE);
     if(border){FrameRect(dc,&client,border);DeleteObject(border);}
     EndPaint(hwnd,&ps);return TRUE;
@@ -888,7 +888,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     }
   }
   if(message==WM_CLOSE){EndDialog(hwnd,-1);return TRUE;}
-  if(message==WM_DESTROY){RemovePropA(hwnd,"ARENA_GRID_PAGE");RemovePropA(hwnd,"_info");}
+  if(message==WM_DESTROY){ArenaArtRelease(hwnd);RemovePropA(hwnd,"ARENA_GRID_PAGE");RemovePropA(hwnd,"_info");}
   return FALSE;
 }
 

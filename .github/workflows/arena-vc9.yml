@@ -1,4 +1,4 @@
-name: ARENA 3.3.1 Native Animated Accounts
+name: ARENA 3.5 Game Artwork
 on:
   push:
     branches: [arena-3-webview2]
@@ -108,9 +108,23 @@ jobs:
           Copy-Item 'client/rshell/vc9-build-info.txt' 'vc9-package/'
           Copy-Item 'arena-webview2.dll' 'vc9-package/'
           Copy-Item 'arena-test/INSTALL-ACCOUNTS.cmd','arena-test/INSTALL-ACCOUNTS.ps1' 'vc9-package/'
-          'ARENA 3.3.1 Native Animated Accounts. Requires installed 3.1 or 3.2 WebView2 theme. Replaces EXE and restores 3.1 desktop DLL; preserves existing promo and shortcuts. Manual selector uses original native controls and license flow. Test on one PC. RESTORE.cmd in backup folder.' | Set-Content 'vc9-package/README.txt'
+          # Optional static store artwork, never fetched by the running shell.
+          $games=[ordered]@{cs2=730;pubg=578080;gta=271590;rust=252490;l4d2=550;l4d=500;dota2=570;r6=359550;cs16=10;back4blood=924970;dyinglight2=534380;mafia=1030840;warface=291480}
+          Add-Type -AssemblyName System.Drawing
+          foreach($name in $games.Keys){
+            $dest=Join-Path 'vc9-package' "arena-banner-$name.jpg"
+            try {
+              $id=$games[$name]
+              & curl.exe --fail --location --retry 1 --connect-timeout 8 --max-time 20 --output $dest "https://cdn.akamai.steamstatic.com/steam/apps/$id/header.jpg"
+              if($LASTEXITCODE -ne 0){throw 'Artwork unavailable'}
+              $img=[System.Drawing.Image]::FromFile((Resolve-Path $dest).Path)
+              try {if($img.Width -lt 100 -or $img.Height -lt 50){throw 'Invalid dimensions'}} finally {$img.Dispose()}
+              Write-Host "Artwork verified: $name"
+            } catch {Remove-Item $dest -Force -ErrorAction SilentlyContinue;Write-Warning "Artwork omitted: $name"}
+          }
+          'ARENA 3.5 Game Artwork. Updates rshell.exe and available local banner JPGs only. Existing theme, WebView2 DLL and license logic preserved. Restore via backup RESTORE.cmd. Test on one PC.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-3.3.1-NATIVE-ANIMATED-ACCOUNTS
+          name: ARENA-3.5-GAME-ARTWORK
           path: vc9-package/
           if-no-files-found: error

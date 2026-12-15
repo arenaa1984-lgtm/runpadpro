@@ -1,0 +1,2 @@
+# ARENA 3.5 artwork
+Native borderless waiting and selection dialogs have taller game-art headers. The installer includes validated optional Steam store header JPGs for matched game names; the shell reads them locally, uses existing theme images for four games when available, and uses a generic graphic fallback otherwise. No network code, selection semantics, timer behavior, numbering, or desktop CSS changes. The mockup is design inspiration, not a pixel-exact recreation. Existing 3.4.2 preserved in git and installer backup. Test on Windows.
