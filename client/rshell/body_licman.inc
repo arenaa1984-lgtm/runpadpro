@@ -1,5 +1,7 @@
 
 
+#include "arena_licwait.inc"
+
 static struct {
 BOOL used;
 char list[MAX_PATH];
@@ -72,6 +74,7 @@ const char *list;
 
 static BOOL CALLBACK LicManDlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
 {
+  if ( ArenaWaitMessage(hwnd,message,wParam) ) return TRUE;
   if ( message == WM_INITDIALOG )
      {
        LICMAN *i = (LICMAN*)lParam;

@@ -4,6 +4,7 @@
 #include "msxml3.tlh"
 
 #include "floatlic_http.inc"
+#include "arena_licwait.inc"
 
 
 
@@ -621,6 +622,7 @@ BOOL CALLBACK CFloatLic::DlgProcWrapper(HWND hwnd,UINT message,WPARAM wParam,LPA
 
 BOOL CFloatLic::DlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
 {
+  if ( ArenaWaitMessage(hwnd,message,wParam) ) return TRUE;
   if ( message == WM_INITDIALOG )
      {
        m_wnd = hwnd;
@@ -807,6 +809,8 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     WCHAR pg[80];wsprintfW(pg,L"\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430 %d / %d",page+1,pages?pages:1);
     ArenaText(dc,ArenaRect(hwnd,118,214,252,234),pg,RGB(196,205,215),FW_NORMAL,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
     ArenaText(dc,ArenaRect(hwnd,12,242,468,257),L"\u0417\u0435\u043b\u0451\u043d\u044b\u0439 - \u0441\u0432\u043e\u0431\u043e\u0434\u0435\u043d   |   \u041a\u0440\u0430\u0441\u043d\u044b\u0439 - \u0437\u0430\u043d\u044f\u0442   |   \u041e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u043f\u0435\u0440\u0435\u0434 \u0432\u044b\u0431\u043e\u0440\u043e\u043c",RGB(173,183,193),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
+    HBRUSH border=CreateSolidBrush(ARENA_ORANGE);
+    if(border){FrameRect(dc,&client,border);DeleteObject(border);}
     EndPaint(hwnd,&ps);return TRUE;
   }
   if(message==WM_DRAWITEM)
@@ -987,6 +991,7 @@ void CFloatLic::_OnServerAck(const CNetCmd& cmd)
                            char s[MAX_PATH];
                            sprintf(s,LS(3019),m_licname.c_str(),m_lics.size());
                            SetDlgItemText(m_wnd,IDC_LABEL,s);
+                           InvalidateRect(m_wnd,NULL,FALSE);
                            UpdateWindow(m_wnd);
 
                            BOOL got_from_server = FALSE;
