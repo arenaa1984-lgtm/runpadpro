@@ -205,7 +205,7 @@ void RunProgram(const CShortcut *shortcut,BOOL checkext,const CSheet *sheet,BOOL
 
   if ( !IsStrEmpty(rsh.GetFloatLic()) )
      {
-       fl = CFloatLic::Execute(rsh.GetFloatLic(),"FLOATLIC",arena_prime);
+       fl = CFloatLic::Execute(rsh.GetFloatLic(),"FLOATLIC",arena_prime,rsh.GetName(),rsh.GetArg(),path);
        if ( !fl )
           return;
        else

@@ -63,6 +63,8 @@ class CFloatLic
           std::vector<TSingleLicInfo> m_lics;
           BOOL b_lics_recvd;
           HWND m_wnd;
+          std::wstring m_artTitle;
+          int m_artId;
 
           typedef struct {
            CFloatLic *obj;
@@ -79,7 +81,7 @@ class CFloatLic
           static void Poll();
           static BOOL HasActiveLicenses();
           static void Add(CFloatLicSingle *i);
-          static CFloatLicSingle* Execute(const char *serverpath,const char *envname,BOOL arena_prime=FALSE);
+          static CFloatLicSingle* Execute(const char *serverpath,const char *envname,BOOL arena_prime=FALSE,const char *shortcutname=NULL,const char *launchargs=NULL,const char *exe=NULL);
           static void OnServerAck(const CNetCmd& cmd);
           static void OnClientReq(const CNetCmd& cmd,unsigned src_guid);
           static void OnClientAck(const CNetCmd& cmd);
@@ -90,7 +92,7 @@ class CFloatLic
           
           void _Poll();
           void _Add(CFloatLicSingle *i);
-          CFloatLicSingle* _Execute(const char *serverpath,const char *envname,BOOL arena_prime);
+          CFloatLicSingle* _Execute(const char *serverpath,const char *envname,BOOL arena_prime,const char *shortcutname,const char *launchargs,const char *exe);
           void _OnServerAck(const CNetCmd& cmd);
           void _OnClientReq(const CNetCmd& cmd,unsigned src_guid);
           void _OnClientAck(const CNetCmd& cmd);

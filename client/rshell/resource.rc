@@ -80,6 +80,7 @@ BEGIN
     LTEXT           "",IDC_LABEL,0,0,0,0
     LTEXT           "",IDC_LABEL1,0,0,0,0
     LTEXT           "",IDC_LABEL2,0,0,0,0
+    LTEXT           "",IDC_LABEL3,0,0,0,0
 END
 
 IDD_LICSELECT DIALOGEX 0, 0, 160, 245

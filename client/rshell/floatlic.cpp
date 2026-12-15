@@ -482,7 +482,7 @@ void CFloatLic::_Add(CFloatLicSingle *i)
 }
 
 
-CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,BOOL arena_prime)
+CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,BOOL arena_prime,const char *shortcutname,const char *launchargs,const char *exe)
 {
   CFloatLicSingle *item = NULL;
   const BOOL quick=arena_prime==2||arena_prime==4||arena_prime==6||arena_prime==8;
@@ -492,6 +492,10 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
        if ( !b_executed )
           {
             b_executed = TRUE;
+            WCHAR selected[512]=L"";
+            if(shortcutname)MultiByteToWideChar(CP_ACP,0,shortcutname,-1,selected,512);
+            m_artTitle=selected;
+            m_artId=ArenaArtResolve(m_artTitle.c_str(),launchargs,exe);
 
             arena_refresh_list:
             m_uid++;  // go next UID
@@ -626,6 +630,8 @@ BOOL CFloatLic::DlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
   if ( message == WM_INITDIALOG )
      {
        m_wnd = hwnd;
+       SetDlgItemTextW(hwnd,IDC_LABEL3,m_artTitle.c_str());
+       SetPropA(hwnd,"ARENA_ART_ID",(HANDLE)(INT_PTR)(m_artId+2));
        SetWindowText(hwnd,LS(3016));
        ArenaBorderless(hwnd);
        PostMessage(hwnd,ARENA_FRAME_RECHECK,0,0);
@@ -799,11 +805,10 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);
     RECT client;GetClientRect(hwnd,&client);ArenaFill(dc,client,RGB(15,20,25));
     WCHAR game[260]=L"";
-    static const LPCWSTR known[]={L"CS2 PRIME",L"PUBG",L"GTA ONLINE",L"RUST"};
-    if(i->arena_game>=0&&i->arena_game<4)lstrcpynW(game,known[i->arena_game],260);
+    if(!m_artTitle.empty())lstrcpynW(game,m_artTitle.c_str(),260);
     else MultiByteToWideChar(CP_ACP,0,m_licname.c_str(),-1,game,260);
     if(!game[0])lstrcpyW(game,L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b");
-    ArenaArtHeader(hwnd,dc,ArenaRect(hwnd,1,1,479,86),game);
+    ArenaArtHeader(hwnd,dc,ArenaRect(hwnd,1,1,479,86),game,m_artId);
     ArenaFill(dc,ArenaRect(hwnd,0,84,480,86),ARENA_ORANGE);
     ArenaText(dc,ArenaRect(hwnd,12,5,230,29),L"ARENA 5x5",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,17),DT_SINGLELINE|DT_VCENTER);
     ArenaText(dc,ArenaRect(hwnd,12,30,230,43),L"CYBERSPORT ARENA",RGB(208,216,226),FW_NORMAL,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
@@ -1217,9 +1222,9 @@ void CFloatLic::Add(CFloatLicSingle *i)
 }
 
 
-CFloatLicSingle* CFloatLic::Execute(const char *serverpath,const char *envname,BOOL arena_prime)
+CFloatLicSingle* CFloatLic::Execute(const char *serverpath,const char *envname,BOOL arena_prime,const char *shortcutname,const char *launchargs,const char *exe)
 {
-  return GetObj()._Execute(serverpath,envname,arena_prime);
+  return GetObj()._Execute(serverpath,envname,arena_prime,shortcutname,launchargs,exe);
 }
 
 

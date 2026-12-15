@@ -53,24 +53,7 @@ static void ArenaWaitFill(HDC dc,RECT r,COLORREF c)
 }
 // Native, local-only game artwork. No network requests in the shell.
 static const char* const ArenaArtNames[]={"cs2","pubg","gta","rust","l4d2","l4d","dota2","r6","cs16","back4blood","dyinglight2","mafia","warface"};
-static int ArenaArtId(LPCWSTR name)
-{
-  WCHAR s[512];lstrcpynW(s,name?name:L"",512);CharLowerBuffW(s,lstrlenW(s));
-  if(wcsstr(s,L"left 4 dead 2")||wcsstr(s,L"left4dead2")||wcsstr(s,L"l4d2"))return 4;
-  if(wcsstr(s,L"left 4 dead")||wcsstr(s,L"left4dead")||wcsstr(s,L"l4d"))return 5;
-  if(wcsstr(s,L"counter-strike 1.6")||wcsstr(s,L"cs 1.6")||wcsstr(s,L"cs16"))return 8;
-  if(wcsstr(s,L"cs2")||wcsstr(s,L"cs 2")||wcsstr(s,L"counter-strike 2")||wcsstr(s,L"csgo")||wcsstr(s,L"cs:go"))return 0;
-  if(wcsstr(s,L"pubg")||wcsstr(s,L"battlegrounds"))return 1;
-  if(wcsstr(s,L"gta")||wcsstr(s,L"grand theft auto"))return 2;
-  if(wcsstr(s,L"rust"))return 3;
-  if(wcsstr(s,L"dota"))return 6;
-  if(wcsstr(s,L"rainbow six")||wcsstr(s,L"r6 siege"))return 7;
-  if(wcsstr(s,L"back 4 blood")||wcsstr(s,L"back4blood"))return 9;
-  if(wcsstr(s,L"dying light 2"))return 10;
-  if(wcsstr(s,L"mafia"))return 11;
-  if(wcsstr(s,L"warface"))return 12;
-  return -1;
-}
+#include "arena_art_id.h"
 struct ArenaArtCache
 {
   int id; HBITMAP bitmap;
@@ -110,13 +93,13 @@ static HBITMAP ArenaArtBitmap(HWND w,int id)
   }
   return c->bitmap;
 }
-static void ArenaArtHeader(HWND w,HDC dc,RECT r,LPCWSTR game)
+static void ArenaArtHeader(HWND w,HDC dc,RECT r,LPCWSTR game,int artId=-2)
 {
   ArenaWaitFill(dc,r,RGB(23,29,36));
   int width=r.right-r.left,height=r.bottom-r.top;
   if(width<=0||height<=0)return;
   RECT photo=r;photo.left=r.left+width*49/100;
-  HBITMAP b=ArenaArtBitmap(w,ArenaArtId(game));
+  HBITMAP b=ArenaArtBitmap(w,artId==-2?ArenaArtId(game):artId);
   BITMAP bm={0};
   if(b&&GetObject(b,sizeof(bm),&bm)&&bm.bmWidth>0&&bm.bmHeight>0)
   {
@@ -175,13 +158,15 @@ static void ArenaWaitPaint(HWND w,HDC dc)
   const COLORREF bg=RGB(15,20,25),edge=RGB(250,161,55);
   ArenaWaitFill(dc,all,bg);
   WCHAR artworkTitle[512]=L"";
-  GetDlgItemTextW(w,IDC_LABEL,artworkTitle,512);
-  ArenaArtHeader(w,dc,ArenaWaitRect(w,1,1,329,69),artworkTitle);
+  GetDlgItemTextW(w,IDC_LABEL3,artworkTitle,512);
+  if(!artworkTitle[0])GetDlgItemTextW(w,IDC_LABEL,artworkTitle,512);
+  int stored=(int)(INT_PTR)GetPropA(w,"ARENA_ART_ID");
+  ArenaArtHeader(w,dc,ArenaWaitRect(w,1,1,329,69),artworkTitle,stored?stored-2:-2);
   ArenaWaitFill(dc,ArenaWaitRect(w,1,67,329,69),edge);
   ArenaWaitText(w,dc,ArenaWaitRect(w,12,7,160,32),L"ARENA 5x5",16,FW_BOLD,edge);
   ArenaWaitText(w,dc,ArenaWaitRect(w,12,36,160,56),L"\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0439",10,FW_BOLD,RGB(234,239,244));
   WCHAR title[512]=L"";
-  GetDlgItemTextW(w,IDC_LABEL,title,512);
+  lstrcpynW(title,artworkTitle,512);
   if(!title[0])lstrcpyW(title,L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b");
   ArenaWaitText(w,dc,ArenaWaitRect(w,12,74,318,94),title,12,FW_BOLD,RGB(246,247,249));
   ArenaWaitText(w,dc,ArenaWaitRect(w,12,95,318,113),L"\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e\u0441\u0442\u044c \u043b\u0438\u0446\u0435\u043d\u0437\u0438\u0439...",10,FW_NORMAL,RGB(189,204,215));
@@ -205,7 +190,7 @@ static BOOL ArenaWaitMessage(HWND w,UINT msg,WPARAM wp)
 {
   if(msg==WM_INITDIALOG){SetTimer(w,ARENA_LICWAIT_TIMER,45,NULL);return FALSE;}
   if(msg==ARENA_FRAME_RECHECK){ArenaBorderless(w);ArenaFrameLog(w);return TRUE;}
-  if(msg==WM_DESTROY){KillTimer(w,ARENA_LICWAIT_TIMER);ArenaArtRelease(w);return FALSE;}
+  if(msg==WM_DESTROY){KillTimer(w,ARENA_LICWAIT_TIMER);ArenaArtRelease(w);RemovePropA(w,"ARENA_ART_ID");return FALSE;}
   if(msg==WM_TIMER && wp==ARENA_LICWAIT_TIMER){InvalidateRect(w,NULL,FALSE);return TRUE;}
   if(msg==WM_ERASEBKGND)return TRUE;
   if(msg==WM_PAINT)

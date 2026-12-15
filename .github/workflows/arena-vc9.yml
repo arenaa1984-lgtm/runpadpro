@@ -1,4 +1,4 @@
-name: ARENA 3.5 Game Artwork
+name: ARENA 3.5.1 Game Identity Fix
 on:
   push:
     branches: [arena-3-webview2]
@@ -72,6 +72,10 @@ jobs:
           >> "%TEMP%\verify-vc9.cpp" echo #endif
           cl /nologo /c /Fo"%TEMP%\verify-vc9.obj" "%TEMP%\verify-vc9.cpp"
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /MT /Fo"%TEMP%\test-art-identity.obj" /Fe"%TEMP%\test-art-identity.exe" ..\..\arena-test\test-art-identity.cpp
+          if errorlevel 1 exit /b 1
+          "%TEMP%\test-art-identity.exe"
+          if errorlevel 1 exit /b 1
           rc /nologo resource.rc
           if errorlevel 1 exit /b 1
           cl -Fearena-rshell-vc9.exe -nologo -DNDEBUG /O2t /EHsc /MT /MP *.cpp -link /MACHINE:X86 /BASE:0x01000000 /TSAWARE /SUBSYSTEM:WINDOWS,5.00 kernel32.lib user32.lib gdi32.lib winmm.lib shlwapi.lib shell32.lib comdlg32.lib advapi32.lib ole32.lib oleaut32.lib ws2_32.lib comctl32.lib imm32.lib wininet.lib opengl32.lib glu32.lib vfw32.lib msimg32.lib userenv.lib winspool.lib gdiplus.lib strmiids.lib wtsapi32.lib psapi.lib setupapi.lib .\hook\rshelper.lib ..\rp_shared\rp_shared.lib nvidia\nvapi.lib resource.res
@@ -122,9 +126,9 @@ jobs:
               Write-Host "Artwork verified: $name"
             } catch {Remove-Item $dest -Force -ErrorAction SilentlyContinue;Write-Warning "Artwork omitted: $name"}
           }
-          'ARENA 3.5 Game Artwork. Updates rshell.exe and available local banner JPGs only. Existing theme, WebView2 DLL and license logic preserved. Restore via backup RESTORE.cmd. Test on one PC.' | Set-Content 'vc9-package/README.txt'
+          'ARENA 3.5.1 Game Identity Fix. Updates rshell.exe and available local banner JPGs only. Existing theme, WebView2 DLL and license logic preserved. Restore via backup RESTORE.cmd. Test on one PC.' | Set-Content 'vc9-package/README.txt'
       - uses: actions/upload-artifact@v4
         with:
-          name: ARENA-3.5-GAME-ARTWORK
+          name: ARENA-3.5.1-GAME-IDENTITY-FIX
           path: vc9-package/
           if-no-files-found: error
