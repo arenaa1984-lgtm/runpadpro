@@ -8,6 +8,9 @@
 #include <cwchar>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
+#include <mutex>
+#include <thread>
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Callback;
 struct Host {
@@ -20,9 +23,13 @@ struct Host {
 static const wchar_t* URL=L"https://arena-local.invalid/a30.html";
 static const wchar_t* ORIGIN=L"https://arena-local.invalid/";
 static const UINT RUN=WM_APP+1, FAIL=WM_APP+2;
+static std::wstring wide(const char* p);
+static std::wstring quote(const std::wstring& s);
+#include "arena-sensors.h"
 struct State {
  HWND parent{},win{}; Host host{}; bool dead=false,ready=false,busy=false,com=false;
  ULONGLONG start=0,last=0; std::wstring dir,pending,snapshot;
+ std::atomic<bool> sampling{false}; std::mutex sampleMutex; std::wstring sampleResult; ArenaCpuTimes cpuTimes; ULONGLONG lastSample=0;
  ComPtr<ICoreWebView2Environment> env;
  ComPtr<ICoreWebView2Controller> controller; ComPtr<ICoreWebView2> web;
 };
@@ -74,6 +81,23 @@ static void state(const std::shared_ptr<State>&s){
  int n=std::clamp(s->host.count(),0,512);for(int i=0;i<n;i++){if(i)j+=L",";j+=quote(wide(s->host.sheet(i)));}
  j+=L"]}";if(j!=s->snapshot){s->snapshot=j;s->web->PostWebMessageAsJson(j.c_str());}
 }
+static void requestSample(const std::shared_ptr<State>&s){
+ if(s->dead||s->host.blocked()||s->sampling.load()||GetTickCount64()-s->lastSample<2500)return;
+ s->lastSample=GetTickCount64();s->sampling=true;
+ // Worker never accesses WebView or host callbacks. Pin module for its lifetime.
+ HMODULE pin=nullptr;
+ if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,(LPCWSTR)&requestSample,&pin)){s->sampling=false;return;}
+ try{std::thread([s](){
+  std::wstring out;
+  try{out=arenaSample(s->cpuTimes);}catch(...){out=L"{\"hardwareLive\":true}";}
+  {std::lock_guard<std::mutex> lock(s->sampleMutex);s->sampleResult=std::move(out);}
+  s->sampling=false;
+ }).detach();}catch(...){s->sampling=false;}
+}
+static void flushSample(const std::shared_ptr<State>&s){
+ std::wstring out;{std::lock_guard<std::mutex> lock(s->sampleMutex);out.swap(s->sampleResult);}
+ if(!out.empty()&&s->ready&&s->web&&!s->host.blocked()&&IsWindowVisible(s->win))s->web->PostWebMessageAsJson(out.c_str());
+}
 static void resize(const std::shared_ptr<State>&s){
  if(!IsWindow(s->parent)){fail(s);return;}
  RECT r{};GetClientRect(s->parent,&r);RECT q{};GetClientRect(s->win,&q);
@@ -87,7 +111,7 @@ static LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(m==FAIL){log("fallback");shutdown();return 0;}
   if(m==WM_TIMER){
    if(!s->ready&&GetTickCount64()-s->start>30000){log("page ready timeout");shutdown();return 0;}
-   resize(s);if(s->ready)state(s);return 0;
+   resize(s);if(s->ready){state(s);flushSample(s);}return 0;
   }
   if(m==RUN){
    auto cmd=std::move(s->pending);s->pending.clear();
@@ -130,9 +154,11 @@ static const wchar_t* JS=LR"JS(
   setSheetActive:(i,on)=>{if(on&&Number.isInteger(i))send('sheet:'+i);},
   doShellExec:x=>send(String(x)),
   catalog:i=>send('catalog:'+i),
+  hardwareSample:()=>send('hardware:sample'),
   launch:(epoch,i)=>send('launch:'+epoch+':'+i)
  };
  chrome.webview.addEventListener('message',e=>{
+  if(e.data.hardwareLive===true){if(typeof window.ArenaHardwareLive==='function')window.ArenaHardwareLive(e.data);return;}
   if(e.data.catalog===true||typeof e.data.launched==='boolean'){if(typeof window.Arena31Message==='function')window.Arena31Message(e.data);return;}
   s=e.data;
   if(typeof txt==='function'){txt('machine',s.machine+' '+s.location);OnStatusStringChanged();OnPageShaded();}
@@ -195,6 +221,7 @@ extern "C" BOOL __cdecl Arena31Start(HWND parent,const WCHAR* page,const Host* h
      return S_OK;
     }
     if(!s->ready||s->busy||!s->pending.empty()||!IsWindowVisible(s->win)||s->host.blocked())return S_OK;
+    if(cmd==L"hardware:sample"){requestSample(s);return S_OK;}
     if(!allowed(cmd)&&!prefix(cmd,L"sheet:")&&!prefix(cmd,L"catalog:")&&!prefix(cmd,L"launch:"))return S_OK;
     if(cmd.size()>2048||GetTickCount64()-s->last<500)return S_OK;
     s->last=GetTickCount64();s->pending=cmd;PostMessage(s->win,RUN,0,0);return S_OK;

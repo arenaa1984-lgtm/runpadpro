@@ -1,0 +1,43 @@
+name: ARENA 3.9 Hardware Bridge
+on:
+  push:
+    branches: [arena-3-webview2]
+    paths:
+      - 'arena-test/webview2.cpp'
+      - 'arena-test/arena-sensors.h'
+      - '.github/workflows/arena-hardware.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hardware:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build x86 WebView2 hardware bridge
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $pkg='Microsoft.Web.WebView2'
+          $version='1.0.2903.40'
+          nuget install $pkg -Version $version -OutputDirectory wv2sdk -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if($LASTEXITCODE -ne 0){throw 'NuGet failed'}
+          $sdk=(Resolve-Path "wv2sdk/$pkg.$version/build/native").Path
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'VS2022 not found'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && cl /nologo /LD /MT /O2 /EHsc /std:c++17 /utf-8 /I"'+$sdk+'\include" arena-test\webview2.cpp /link /MACHINE:X86 /DEF:arena-test\webview2.def /OUT:arena-webview2.dll "'+$sdk+'\x86\WebView2LoaderStatic.lib" user32.lib ole32.lib oleaut32.lib shlwapi.lib version.lib advapi32.lib wbemuuid.lib'
+          cmd.exe /d /c $cmd
+          if($LASTEXITCODE -ne 0 -or !(Test-Path arena-webview2.dll)){throw 'Compilation failed'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && dumpbin /headers /exports arena-webview2.dll'
+          $info=cmd.exe /d /c $cmd | Out-String
+          Write-Host $info
+          if($LASTEXITCODE -ne 0 -or !$info.Contains('14C machine (x86)') -or !$info.Contains('Arena31Start') -or !$info.Contains('Arena31Stop')){throw 'ABI verification failed'}
+          $info | Set-Content hardware-build-info.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-3.9-HARDWARE-BRIDGE
+          path: |
+            arena-webview2.dll
+            hardware-build-info.txt
+          if-no-files-found: error
