@@ -627,6 +627,8 @@ BOOL CFloatLic::DlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
      {
        m_wnd = hwnd;
        SetWindowText(hwnd,LS(3016));
+       ArenaBorderless(hwnd);
+       PostMessage(hwnd,ARENA_FRAME_RECHECK,0,0);
        SetDlgItemText(hwnd,IDC_LABEL1,LS(3017));
        SetDlgItemText(hwnd,IDC_LABEL2,LS(3018));
        SetFocus(GetDlgItem(hwnd,IDC_LABEL));
@@ -735,6 +737,8 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     i=(TLICSELINFO*)lParam;
     if(!i || !SetPropA(hwnd,"_info",(HANDLE)i)){EndDialog(hwnd,-1);return TRUE;}
     SetWindowTextW(hwnd,L"Runpad Pro - ARENA 5x5");
+    ArenaBorderless(hwnd);
+    PostMessage(hwnd,ARENA_FRAME_RECHECK,0,0);
     for(int n=0;n<ARENA_GRID_COUNT;++n)
     {
       int x=12+(n%5)*92,y=88+(n/5)*58;
@@ -756,6 +760,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
   }
 
   if(!i) return FALSE;
+  if(message==ARENA_FRAME_RECHECK){ArenaBorderless(hwnd);ArenaFrameLog(hwnd);return TRUE;}
   int total=(int)m_lics.size(),page=ArenaGridPage(hwnd),pages=(total+9)/10;
   int freeCount=0;
   for(int n=0;n<total;++n)if(!m_lics[n].first)++freeCount;

@@ -80,6 +80,8 @@ static BOOL CALLBACK LicManDlgProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM l
        LICMAN *i = (LICMAN*)lParam;
 
        SetWindowText(hwnd,LS(3016));
+       ArenaBorderless(hwnd);
+       PostMessage(hwnd,ARENA_FRAME_RECHECK,0,0);
        SetDlgItemText(hwnd,IDC_LABEL1,LS(3017));
        SetDlgItemText(hwnd,IDC_LABEL2,LS(3018));
        

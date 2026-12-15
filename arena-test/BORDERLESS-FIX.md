@@ -1,0 +1,2 @@
+# ARENA 3.4.2
+Remove CAPTION statements and strip nonclient window flags at runtime in both license dialogs. Apply SWP_FRAMECHANGED and recheck once after initialization. Log actual styles and client/outer dimensions to %TEMP%\ARENA-frame-check.log (no account data). Update only rshell.exe; leave installed WebView2 DLL and CSS untouched. Existing account and launch logic unchanged. Verify locally; remote viewing software can draw its own borders independently.

@@ -3,6 +3,46 @@
 #ifndef ARENA_LICWAIT_INC
 #define ARENA_LICWAIT_INC
 static const UINT ARENA_LICWAIT_TIMER=0xA351;
+static const UINT ARENA_FRAME_RECHECK=WM_APP+92;
+
+// Resource compilers can implicitly add WS_CAPTION for CAPTION statements.
+// Strip actual nonclient styles as well; preserve the original client size.
+static void ArenaBorderless(HWND w)
+{
+  RECT outer,client;
+  if(!GetWindowRect(w,&outer)||!GetClientRect(w,&client))return;
+  LONG_PTR style=GetWindowLongPtr(w,GWL_STYLE);
+  LONG_PTR ex=GetWindowLongPtr(w,GWL_EXSTYLE);
+  LONG_PTR clean=style&~(LONG_PTR)(WS_CAPTION|WS_BORDER|WS_DLGFRAME|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|DS_MODALFRAME);
+  LONG_PTR cleanEx=ex&~(LONG_PTR)(WS_EX_DLGMODALFRAME|WS_EX_CLIENTEDGE|WS_EX_WINDOWEDGE|WS_EX_STATICEDGE);
+  if(style==clean && ex==cleanEx &&
+     outer.right-outer.left==client.right && outer.bottom-outer.top==client.bottom)return;
+  SetWindowLongPtr(w,GWL_STYLE,clean);
+  SetWindowLongPtr(w,GWL_EXSTYLE,cleanEx);
+  int x=outer.left+(outer.right-outer.left-client.right)/2;
+  int y=outer.top+(outer.bottom-outer.top-client.bottom)/2;
+  SetWindowPos(w,NULL,x,y,client.right,client.bottom,
+    SWP_FRAMECHANGED|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NOACTIVATE);
+  InvalidateRect(w,NULL,FALSE);
+}
+
+static void ArenaFrameLog(HWND w)
+{
+  char file[MAX_PATH];
+  DWORD n=GetTempPathA(MAX_PATH,file);
+  if(!n||n>=MAX_PATH-32)return;
+  lstrcatA(file,"ARENA-frame-check.log");
+  HANDLE h=CreateFileA(file,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
+    NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+  if(h==INVALID_HANDLE_VALUE)return;
+  RECT wr={0},cr={0};GetWindowRect(w,&wr);GetClientRect(w,&cr);
+  char line[180];
+  wsprintfA(line,"ARENA 3.4.2 %s style=%08lX ex=%08lX outer=%dx%d client=%dx%d\r\n",
+    GetDlgItem(w,IDC_LABEL5)?"grid":"wait",(unsigned long)GetWindowLongPtr(w,GWL_STYLE),
+    (unsigned long)GetWindowLongPtr(w,GWL_EXSTYLE),wr.right-wr.left,wr.bottom-wr.top,
+    cr.right-cr.left,cr.bottom-cr.top);
+  DWORD written;WriteFile(h,line,lstrlenA(line),&written,NULL);CloseHandle(h);
+}
 static RECT ArenaWaitRect(HWND w,int x,int y,int r,int b)
 {
   RECT q={x,y,r,b};MapDialogRect(w,&q);return q;
@@ -54,6 +94,7 @@ static void ArenaWaitPaint(HWND w,HDC dc)
 static BOOL ArenaWaitMessage(HWND w,UINT msg,WPARAM wp)
 {
   if(msg==WM_INITDIALOG){SetTimer(w,ARENA_LICWAIT_TIMER,45,NULL);return FALSE;}
+  if(msg==ARENA_FRAME_RECHECK){ArenaBorderless(w);ArenaFrameLog(w);return TRUE;}
   if(msg==WM_DESTROY){KillTimer(w,ARENA_LICWAIT_TIMER);return FALSE;}
   if(msg==WM_TIMER && wp==ARENA_LICWAIT_TIMER){InvalidateRect(w,NULL,FALSE);return TRUE;}
   if(msg==WM_ERASEBKGND)return TRUE;
