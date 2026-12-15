@@ -492,6 +492,7 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
           {
             b_executed = TRUE;
 
+            arena_refresh_list:
             m_uid++;  // go next UID
             m_licname = "";
             m_server = "";
@@ -561,21 +562,24 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                          }
                                     }
 
-                                if ( freelics.size() > 0 )
+                                const BOOL manual = !quick && (arena_prime || !b_do_not_promt);
+                                if ( freelics.size() > 0 || manual )
                                    {
                                      srand(GetTickCount());
 
                                      TLICSELINFO i;
                                      i.obj = this;
                                      i.list = &freelics;
-                                     i.def_idx = rand() % freelics.size();  // select random by default
-                                     i.timeout_sec = arena_prime ? -1 : 6;
+                                     i.def_idx = freelics.empty() ? -1 : rand() % freelics.size();
+                                     i.timeout_sec = -1;
                                      i.arena_game = arena_prime>=4?(arena_prime-2)/2:0;
+                                     if (!arena_prime) i.arena_game=-1;
 
-                                     int sel_idx =  (quick || (!arena_prime && b_do_not_promt)) ? i.def_idx :
-                                                        DialogBoxParam(our_instance,MAKEINTRESOURCE(arena_prime?IDD_ARENA_LICSELECT:IDD_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
+                                     int sel_idx = !manual ? i.def_idx :
+                                       DialogBoxParam(our_instance,MAKEINTRESOURCE(IDD_ARENA_LICSELECT),GetMainWnd(),DlgSelProcWrapper,(LPARAM)&i);
+                                     if ( sel_idx == -2 ) goto arena_refresh_list;
 
-                                     if ( sel_idx >= 0 && sel_idx < freelics.size() )
+                                     if ( sel_idx >= 0 && sel_idx < (int)freelics.size() && !m_lics[freelics[sel_idx]].first )
                                         {
                                           int licnum = freelics[sel_idx];
                                           item = new CFloatLicSingle(envname,m_lics[licnum].second.c_str(),m_licname.c_str(),licnum,m_exelist.c_str(),b_is_steam,m_server.c_str(),m_exedelayload);
@@ -703,251 +707,179 @@ static int ArenaPixels(HWND w,int dlu)
   return r.bottom;
 }
 
-static RECT ArenaPlayRect(const RECT& item)
+// ARENA 3.4: a native paged grid over the original license snapshot.
+static const int ARENA_GRID_FIRST=4500;
+static const int ARENA_GRID_COUNT=10;
+static const int ARENA_PREV=4510, ARENA_NEXT=4511, ARENA_REFRESH=4512;
+static int ArenaGridPage(HWND w) { return (int)(INT_PTR)GetPropA(w,"ARENA_GRID_PAGE"); }
+static void ArenaGridShape(HDC dc,RECT r,COLORREF fill,COLORREF edge)
 {
-  RECT r=item;
-  int h=item.bottom-item.top;
-  r.right-=h/4; r.left=r.right-2*h; r.top+=h/5; r.bottom-=h/5;
-  return r;
-}
-
-// The real listbox still owns selection, focus, scrolling and keyboard navigation.
-// Native paint animation, no second browser or changes to license selection.
-static const UINT ARENA34_TIMER=0xA34;
-static COLORREF Arena34Mix(COLORREF a,COLORREF b,int t){
-  if(t<0)t=0;if(t>255)t=255;
-  return RGB((GetRValue(a)*(255-t)+GetRValue(b)*t)/255,
-             (GetGValue(a)*(255-t)+GetGValue(b)*t)/255,
-             (GetBValue(a)*(255-t)+GetBValue(b)*t)/255);
-}
-static int Arena34Age(HWND w,const char* prop,DWORD duration){
-  HANDLE h=GetPropA(w,prop);if(!h)return 255;
-  DWORD age=GetTickCount()-(DWORD)(ULONG_PTR)h;
-  return age>=duration?255:(int)(age*255/duration);
-}
-static void Arena34Hover(HWND w,int row){
-  int old=(int)(INT_PTR)GetPropA(w,"A34_HOVER")-1;if(old==row)return;
-  if(row<0)RemovePropA(w,"A34_HOVER");
-  else SetPropA(w,"A34_HOVER",(HANDLE)(INT_PTR)(row+1));
-  HWND parent=GetParent(w);
-  SetPropA(parent,"A34_CHANGE",(HANDLE)(ULONG_PTR)(GetTickCount()|1));
-  SetTimer(parent,ARENA34_TIMER,20,NULL);
-  InvalidateRect(w,NULL,FALSE);
-}
-static void Arena34Round(HDC dc,RECT r,COLORREF fill,COLORREF edge,int radius){
-  HBRUSH b=CreateSolidBrush(fill);HPEN p=CreatePen(PS_SOLID,1,edge);
-  if(!b||!p){if(b)DeleteObject(b);if(p)DeleteObject(p);ArenaFill(dc,r,fill);return;}
-  HGDIOBJ ob=SelectObject(dc,b),op=SelectObject(dc,p);
-  RoundRect(dc,r.left,r.top,r.right,r.bottom,radius,radius);
-  SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(b);DeleteObject(p);
-}
-
-static LRESULT CALLBACK ArenaListProc(HWND w,UINT msg,WPARAM wp,LPARAM lp)
-{
-  WNDPROC prev=(WNDPROC)GetPropA(w,"ARENA_OLD_LISTPROC");
-  if ( !prev ) return DefWindowProc(w,msg,wp,lp);
-  if ( msg==WM_NCDESTROY )
-     {
-       RemovePropA(w,"A34_HOVER");
-       RemovePropA(w,"ARENA_OLD_LISTPROC");
-       SetWindowLongPtr(w,GWLP_WNDPROC,(LONG_PTR)prev);
-       return CallWindowProc(prev,w,msg,wp,lp);
-     }
-  if(msg==WM_MOUSEMOVE){
-    TRACKMOUSEEVENT t;ZeroMemory(&t,sizeof(t));t.cbSize=sizeof(t);t.dwFlags=TME_LEAVE;t.hwndTrack=w;TrackMouseEvent(&t);
-    DWORD hit=(DWORD)SendMessage(w,LB_ITEMFROMPOINT,0,lp);
-    int row=HIWORD(hit)?-1:LOWORD(hit);
-    if(row>=(int)SendMessage(w,LB_GETCOUNT,0,0))row=-1;
-    Arena34Hover(w,row);
-  }else if(msg==WM_MOUSELEAVE||msg==WM_KILLFOCUS||msg==WM_VSCROLL||msg==WM_MOUSEWHEEL)Arena34Hover(w,-1);
-  BOOL play=FALSE;
-  int idx=-1;
-  if ( msg==WM_LBUTTONUP )
-     {
-       DWORD hit=(DWORD)SendMessage(w,LB_ITEMFROMPOINT,0,lp);
-       if ( !HIWORD(hit) )
-          {
-            idx=LOWORD(hit);
-            RECT r;
-            if ( SendMessage(w,LB_GETITEMRECT,idx,(LPARAM)&r)!=LB_ERR )
-               {
-                 RECT button=ArenaPlayRect(r);
-                 POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
-                 play=PtInRect(&button,pt);
-               }
-          }
-     }
-  LRESULT result=CallWindowProc(prev,w,msg,wp,lp);
-  if ( play && IsWindow(w) && idx>=0 &&
-       SendMessage(w,LB_GETCURSEL,0,0)==idx )
-     PostMessage(GetParent(w),WM_COMMAND,MAKEWPARAM(IDOK,BN_CLICKED),0);
-  return result;
+  const int cut=8;
+  POINT p[8]={{r.left+cut,r.top},{r.right-cut,r.top},{r.right,r.top+cut},
+    {r.right,r.bottom-cut},{r.right-cut,r.bottom},{r.left+cut,r.bottom},
+    {r.left,r.bottom-cut},{r.left,r.top+cut}};
+  HBRUSH b=CreateSolidBrush(fill); HPEN pen=CreatePen(PS_SOLID,2,edge);
+  if(!b||!pen){if(b)DeleteObject(b);if(pen)DeleteObject(pen);ArenaFill(dc,r,fill);return;}
+  HGDIOBJ ob=SelectObject(dc,b),op=SelectObject(dc,pen);
+  Polygon(dc,p,8);
+  SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(b);DeleteObject(pen);
 }
 
 BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
 {
-  if ( message==WM_INITDIALOG )
-     {
-       TLICSELINFO *i=(TLICSELINFO*)lParam;
-       SetPropA(hwnd,"_info",(HANDLE)i);
-       static const LPCWSTR titles[]={L"ARENA 5x5 | CS2 PRIME",L"ARENA 5x5 | PUBG",L"ARENA 5x5 | GTA ONLINE",L"ARENA 5x5 | RUST"};
-       SetWindowTextW(hwnd,titles[i->arena_game]);
-       HWND list=GetDlgItem(hwnd,IDC_COMBO1);
-       SendMessage(list,LB_SETITEMHEIGHT,0,ArenaPixels(hwnd,35));
-       for ( int n=0;n<(int)i->list->size();++n )
-          {
-            char text[32]; sprintf(text,"%d",(*i->list)[n]);
-            if ( SendMessageA(list,LB_ADDSTRING,0,(LPARAM)text)<0 )
-               { EndDialog(hwnd,-1); return TRUE; }
-          }
-       SendMessage(list,LB_SETCURSEL,i->def_idx,0);
-       WNDPROC old=(WNDPROC)GetWindowLongPtr(list,GWLP_WNDPROC);
-       if ( old && SetPropA(list,"ARENA_OLD_LISTPROC",(HANDLE)old) )
-          SetWindowLongPtr(list,GWLP_WNDPROC,(LONG_PTR)ArenaListProc);
-       SetWindowTextW(GetDlgItem(hwnd,IDOK),L"\u0418\u0433\u0440\u0430\u0442\u044c");
-       SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u041e\u0442\u043c\u0435\u043d\u0430");
-       SetFocus(list);
-       if(i->timeout_sec>=0)SetTimer(hwnd,1,1000,NULL);
-       SetPropA(hwnd,"A34_START",(HANDLE)(ULONG_PTR)(GetTickCount()|1));
-       SetTimer(hwnd,ARENA34_TIMER,20,NULL);
-       return FALSE;
-     }
-
   TLICSELINFO *i=(TLICSELINFO*)GetPropA(hwnd,"_info");
-  if(message==WM_TIMER&&wParam==ARENA34_TIMER){
-    InvalidateRect(GetDlgItem(hwnd,IDC_COMBO1),NULL,FALSE);
-    RECT header=ArenaRect(hwnd,0,0,306,48);InvalidateRect(hwnd,&header,FALSE);
-    if(Arena34Age(hwnd,"A34_START",300)==255&&Arena34Age(hwnd,"A34_CHANGE",160)==255)KillTimer(hwnd,ARENA34_TIMER);
+  if(message==WM_INITDIALOG)
+  {
+    i=(TLICSELINFO*)lParam;
+    if(!i || !SetPropA(hwnd,"_info",(HANDLE)i)){EndDialog(hwnd,-1);return TRUE;}
+    SetWindowTextW(hwnd,L"Runpad Pro - ARENA 5x5");
+    for(int n=0;n<ARENA_GRID_COUNT;++n)
+    {
+      int x=12+(n%5)*92,y=88+(n/5)*58;
+      RECT r=ArenaRect(hwnd,x,y,x+86,y+52);
+      HWND tile=CreateWindowExW(0,L"BUTTON",L"",WS_CHILD|BS_OWNERDRAW|WS_TABSTOP,
+        r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)(ARENA_GRID_FIRST+n),our_instance,NULL);
+      if(!tile){EndDialog(hwnd,-1);return TRUE;}
+    }
+    RECT r=ArenaRect(hwnd,12,214,56,231);
+    if(!CreateWindowExW(0,L"BUTTON",L"<",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_PREV,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
+    r=ArenaRect(hwnd,66,214,110,231);
+    if(!CreateWindowExW(0,L"BUTTON",L">",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_NEXT,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
+    r=ArenaRect(hwnd,264,214,366,235);
+    if(!CreateWindowExW(0,L"BUTTON",L"\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_REFRESH,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
+    SetWindowTextW(GetDlgItem(hwnd,IDOK),L"\u0411\u044b\u0441\u0442\u0440\u0430\u044f \u0438\u0433\u0440\u0430");
+    SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u0417\u0430\u043a\u0440\u044b\u0442\u044c");
+    PostMessage(hwnd,WM_APP+91,0,0);
     return TRUE;
   }
-  int game=i?i->arena_game:0;
-  static const COLORREF accents[]={RGB(250,161,55),RGB(242,190,52),RGB(105,205,117),RGB(246,113,91)};
-  static const LPCWSTR headers[]={L"CS2 PRIME ACCOUNTS",L"PUBG ACCOUNTS",L"GTA ONLINE ACCOUNTS",L"RUST ACCOUNTS"};
-  static const LPCWSTR prefixes[]={L"PRIME",L"PUBG",L"GTA",L"RUST"};
-  COLORREF accentColor=accents[game];
-  if ( message==WM_MEASUREITEM )
-     {
-       MEASUREITEMSTRUCT *m=(MEASUREITEMSTRUCT*)lParam;
-       if ( m && m->CtlID==IDC_COMBO1 ) { m->itemHeight=ArenaPixels(hwnd,35); return TRUE; }
-     }
-  if ( message==WM_CTLCOLORDLG || message==WM_CTLCOLORSTATIC || message==WM_CTLCOLORLISTBOX )
-     {
-       static HBRUSH bg=CreateSolidBrush(ARENA_BG);
-       SetBkColor((HDC)wParam,ARENA_BG);
-       SetTextColor((HDC)wParam,RGB(216,223,231));
-       return (BOOL)bg;
-     }
-  if ( message==WM_PAINT )
-     {
-       PAINTSTRUCT ps; HDC dc=BeginPaint(hwnd,&ps);
-       RECT client; GetClientRect(hwnd,&client);
-       ArenaFill(dc,client,ARENA_BG);
-       RECT banner=ArenaRect(hwnd,0,0,306,48);
-       ArenaFill(dc,banner,RGB(36,41,48));
-       RECT accent=ArenaRect(hwnd,0,0,4,48);
-       ArenaFill(dc,accent,accentColor);
-       int progress=Arena34Age(hwnd,"A34_START",300);
-       RECT line=banner;line.top=line.bottom-2;line.right=line.left+(line.right-line.left)*progress/255;
-       ArenaFill(dc,line,accentColor);
-       RECT slash=ArenaRect(hwnd,253,0,306,48);
-       POINT poly[4]={{slash.left+ArenaPixels(hwnd,12),slash.top},{slash.right,slash.top},
-                      {slash.right,slash.bottom},{slash.left,slash.bottom}};
-       HBRUSH brush=CreateSolidBrush(RGB(91,61,34));
-       HPEN pen=CreatePen(PS_SOLID,1,RGB(91,61,34));
-       HGDIOBJ ob=SelectObject(dc,brush),op=SelectObject(dc,pen);
-       Polygon(dc,poly,4);
-       SelectObject(dc,ob); SelectObject(dc,op); DeleteObject(brush); DeleteObject(pen);
-       ArenaText(dc,ArenaRect(hwnd,12,5,248,28),headers[game],accentColor,FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER);
-       ArenaText(dc,ArenaRect(hwnd,13,28,246,44),L"ARENA 5x5  /  ANIMATED ACCOUNTS 3.3.1",RGB(200,206,215),FW_SEMIBOLD,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
-       WCHAR status[96];
-       wsprintfW(status,L"\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: %d",i?(int)i->list->size():0);
-       ArenaText(dc,ArenaRect(hwnd,12,49,130,64),status,ARENA_GREEN,FW_SEMIBOLD,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
-       ArenaText(dc,ArenaRect(hwnd,130,49,294,64),L"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442",RGB(200,206,215),FW_NORMAL,ArenaPixels(hwnd,8),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
-       EndPaint(hwnd,&ps); return TRUE;
-     }
-  if ( message==WM_DRAWITEM )
-     {
-       DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lParam;
-       if ( !d ) return FALSE;
-       if ( d->CtlID==IDC_COMBO1 )
-          {
-            ArenaFill(d->hDC,d->rcItem,ARENA_BG);
-            if ( !i || d->itemID==(UINT)-1 || d->itemID>=i->list->size() ) return TRUE;
-            RECT r=d->rcItem; r.bottom-=ArenaPixels(hwnd,3);
-            BOOL selected=(d->itemState&ODS_SELECTED)!=0;
-            BOOL hover=((int)(INT_PTR)GetPropA(d->hwndItem,"A34_HOVER")-1==(int)d->itemID);
-            int fade=Arena34Age(hwnd,"A34_CHANGE",160);
-            int intro=Arena34Age(hwnd,"A34_START",300);
-            COLORREF normal=selected?RGB(65,49,33):RGB(39,44,52);
-            COLORREF fill=hover?Arena34Mix(normal,accentColor,fade*45/255):normal;
-            COLORREF edge=selected||hover?accentColor:RGB(62,72,84);
-            Arena34Round(d->hDC,r,Arena34Mix(ARENA_BG,fill,160+intro*95/255),edge,ArenaPixels(hwnd,7));
-            RECT stripe=r;stripe.left+=2;stripe.right=stripe.left+ArenaPixels(hwnd,2);
-            stripe.top+=ArenaPixels(hwnd,3);stripe.bottom-=ArenaPixels(hwnd,3);
-            ArenaFill(d->hDC,stripe,selected||hover?accentColor:RGB(55,65,73));
-            int pad=ArenaPixels(hwnd,8);
-            int h=d->rcItem.bottom-d->rcItem.top;
-            RECT icon=r; icon.left+=pad; icon.right=icon.left+h/2;
-            icon.top+=h/4; icon.bottom=icon.top+h/2;
-            Arena34Round(d->hDC,icon,RGB(91,61,34),RGB(110,76,45),ArenaPixels(hwnd,6));
-            ArenaText(d->hDC,icon,game==0?L"P":L"A",accentColor,FW_BOLD,ArenaPixels(hwnd,10),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-            RECT label=r; label.left=icon.right+pad; label.right=ArenaPlayRect(d->rcItem).left-pad;
-            label.top+=h/10; label.bottom=r.top+h/2;
-            WCHAR name[64]; wsprintfW(name,L"%s ACCOUNT #%02d",prefixes[game],(*i->list)[d->itemID]);
-            ArenaText(d->hDC,label,name,RGB(246,247,249),FW_BOLD,ArenaPixels(hwnd,10),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-            label.top=r.top+h/2; label.bottom=r.bottom;
-            ArenaText(d->hDC,label,L"\u0414\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0434\u043b\u044f \u0438\u0433\u0440\u044b",ARENA_GREEN,FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-            RECT play=ArenaPlayRect(d->rcItem);
-            Arena34Round(d->hDC,play,hover?Arena34Mix(accentColor,RGB(255,255,255),fade*45/255):accentColor,accentColor,ArenaPixels(hwnd,6));
-            ArenaText(d->hDC,play,L"\u0418\u0433\u0440\u0430\u0442\u044c",RGB(23,23,23),FW_BOLD,ArenaPixels(hwnd,9),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
-            if ( d->itemState&ODS_FOCUS ) { RECT focus=r; InflateRect(&focus,-3,-3); DrawFocusRect(d->hDC,&focus); }
-            return TRUE;
-          }
-       if ( d->CtlID==IDOK || d->CtlID==IDCANCEL )
-          {
-            BOOL primary=d->CtlID==IDOK;
-            COLORREF color=primary?accentColor:RGB(47,53,62);
-            if ( d->itemState&ODS_SELECTED ) color=primary?RGB(218,126,34):RGB(60,66,76);
-            ArenaFill(d->hDC,d->rcItem,ARENA_BG);
-            Arena34Round(d->hDC,d->rcItem,color,color,ArenaPixels(hwnd,7));
-            WCHAR label[100];
-            if ( primary && i && i->timeout_sec>=0 )
-               wsprintfW(label,L"\u0418\u0433\u0440\u0430\u0442\u044c (%d \u0441\u0435\u043a.)",i->timeout_sec);
-            else
-               lstrcpyW(label,primary?L"\u0418\u0433\u0440\u0430\u0442\u044c":L"\u041e\u0442\u043c\u0435\u043d\u0430");
-            ArenaText(d->hDC,d->rcItem,label,primary?RGB(23,23,23):RGB(230,233,238),FW_BOLD,ArenaPixels(hwnd,10),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
-            if ( d->itemState&ODS_FOCUS ) { RECT r=d->rcItem; InflateRect(&r,-4,-4); DrawFocusRect(d->hDC,&r); }
-            return TRUE;
-          }
-     }
 
-  if ( message==WM_COMMAND && LOWORD(wParam)==IDC_COMBO1 )
-     {
-       if ( HIWORD(wParam)==LBN_SELCHANGE )
-          {
-            KillTimer(hwnd,1); if(i) i->timeout_sec=-1;
-            InvalidateRect(GetDlgItem(hwnd,IDOK),NULL,TRUE);
-            return TRUE;
-          }
-       if ( HIWORD(wParam)==LBN_DBLCLK ) { PostMessage(hwnd,WM_COMMAND,IDOK,0); return TRUE; }
-     }
-  if ( message==WM_TIMER && wParam==1 && i )
-     {
-       if ( --i->timeout_sec<0 ) { KillTimer(hwnd,1); PostMessage(hwnd,WM_COMMAND,IDOK,0); }
-       else InvalidateRect(GetDlgItem(hwnd,IDOK),NULL,TRUE);
-       return TRUE;
-     }
-  if ( message==WM_CLOSE || (message==WM_COMMAND && LOWORD(wParam)==IDCANCEL) )
-     {
-       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,-1); return TRUE;
-     }
-  if ( message==WM_COMMAND && LOWORD(wParam)==IDOK )
-     {
-       int selected=(int)SendDlgItemMessage(hwnd,IDC_COMBO1,LB_GETCURSEL,0,0);
-       if ( !i || selected<0 || selected>=(int)i->list->size() ) return TRUE;
-       KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); EndDialog(hwnd,selected); return TRUE;
-     }
-  if ( message==WM_DESTROY ) { KillTimer(hwnd,ARENA34_TIMER); RemovePropA(hwnd,"A34_START"); RemovePropA(hwnd,"A34_CHANGE"); KillTimer(hwnd,1); RemovePropA(hwnd,"_info"); }
+  if(!i) return FALSE;
+  int total=(int)m_lics.size(),page=ArenaGridPage(hwnd),pages=(total+9)/10;
+  int freeCount=0;
+  for(int n=0;n<total;++n)if(!m_lics[n].first)++freeCount;
+
+  if(message==WM_APP+91)
+  {
+    for(int n=0;n<ARENA_GRID_COUNT;++n)
+    {
+      HWND tile=GetDlgItem(hwnd,ARENA_GRID_FIRST+n);
+      int idx=page*10+n;
+      if(idx<total)
+      {
+        WCHAR name[80];
+        wsprintfW(name,L"\u0410\u043a\u043a\u0430\u0443\u043d\u0442 %02d - %s",idx,m_lics[idx].first?L"\u0417\u0430\u043d\u044f\u0442":L"\u0421\u0432\u043e\u0431\u043e\u0434\u0435\u043d");
+        SetWindowTextW(tile,name);
+        EnableWindow(tile,!m_lics[idx].first);
+        ShowWindow(tile,SW_SHOW);
+        InvalidateRect(tile,NULL,FALSE);
+      }
+      else ShowWindow(tile,SW_HIDE);
+    }
+    EnableWindow(GetDlgItem(hwnd,IDOK),freeCount>0);
+    EnableWindow(GetDlgItem(hwnd,ARENA_PREV),page>0);
+    EnableWindow(GetDlgItem(hwnd,ARENA_NEXT),page+1<pages);
+    if(!GetFocus()||!IsWindowEnabled(GetFocus())||!IsWindowVisible(GetFocus()))SetFocus(GetDlgItem(hwnd,ARENA_REFRESH));
+    InvalidateRect(hwnd,NULL,FALSE);
+    return TRUE;
+  }
+  if(message==WM_CTLCOLORDLG||message==WM_CTLCOLORSTATIC)
+  {
+    static HBRUSH bg=CreateSolidBrush(RGB(15,20,25));
+    SetBkColor((HDC)wParam,RGB(15,20,25));return (BOOL)bg;
+  }
+  if(message==WM_PAINT)
+  {
+    PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);
+    RECT client;GetClientRect(hwnd,&client);ArenaFill(dc,client,RGB(15,20,25));
+    ArenaFill(dc,ArenaRect(hwnd,0,0,480,44),RGB(29,34,40));
+    ArenaFill(dc,ArenaRect(hwnd,0,42,480,44),ARENA_ORANGE);
+    ArenaText(dc,ArenaRect(hwnd,12,5,164,27),L"ARENA 5x5",ARENA_ORANGE,FW_BOLD,ArenaPixels(hwnd,17),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,13,27,164,40),L"CYBERSPORT ARENA",RGB(208,216,226),FW_NORMAL,ArenaPixels(hwnd,7),DT_SINGLELINE|DT_VCENTER);
+    WCHAR game[260]=L"";
+    static const LPCWSTR known[]={L"CS2 PRIME",L"PUBG",L"GTA ONLINE",L"RUST"};
+    if(i->arena_game>=0&&i->arena_game<4)lstrcpynW(game,known[i->arena_game],260);
+    else MultiByteToWideChar(CP_ACP,0,m_licname.c_str(),-1,game,260);
+    if(!game[0])lstrcpyW(game,L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b");
+    ArenaText(dc,ArenaRect(hwnd,178,5,468,26),game,RGB(246,247,249),FW_BOLD,ArenaPixels(hwnd,15),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    ArenaText(dc,ArenaRect(hwnd,178,27,468,40),L"\u041a\u043b\u0443\u0431\u043d\u044b\u0435 \u0430\u043a\u043a\u0430\u0443\u043d\u0442\u044b",RGB(170,180,190),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
+    WCHAR status[120];wsprintfW(status,L"\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: %d \u0438\u0437 %d",freeCount,total);
+    ArenaText(dc,ArenaRect(hwnd,12,48,246,77),status,RGB(146,239,99),FW_BOLD,ArenaPixels(hwnd,14),DT_SINGLELINE|DT_VCENTER);
+    WCHAR pg[80];wsprintfW(pg,L"\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430 %d / %d",page+1,pages?pages:1);
+    ArenaText(dc,ArenaRect(hwnd,118,214,252,234),pg,RGB(196,205,215),FW_NORMAL,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_VCENTER);
+    ArenaText(dc,ArenaRect(hwnd,12,242,468,257),L"\u0417\u0435\u043b\u0451\u043d\u044b\u0439 - \u0441\u0432\u043e\u0431\u043e\u0434\u0435\u043d   |   \u041a\u0440\u0430\u0441\u043d\u044b\u0439 - \u0437\u0430\u043d\u044f\u0442   |   \u041e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u043f\u0435\u0440\u0435\u0434 \u0432\u044b\u0431\u043e\u0440\u043e\u043c",RGB(173,183,193),FW_NORMAL,ArenaPixels(hwnd,8),DT_SINGLELINE|DT_VCENTER);
+    EndPaint(hwnd,&ps);return TRUE;
+  }
+  if(message==WM_DRAWITEM)
+  {
+    DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lParam;if(!d)return FALSE;
+    int id=(int)d->CtlID;
+    RECT r=d->rcItem;ArenaFill(d->hDC,r,RGB(15,20,25));InflateRect(&r,-2,-2);
+    if(id>=ARENA_GRID_FIRST&&id<ARENA_GRID_FIRST+10)
+    {
+      int idx=page*10+id-ARENA_GRID_FIRST;if(idx>=total)return TRUE;
+      BOOL busy=m_lics[idx].first;
+      COLORREF edge=busy?RGB(223,65,66):RGB(131,236,49);
+      COLORREF fill=busy?RGB(67,26,29):RGB(24,61,29);
+      if(!busy&&(d->itemState&ODS_SELECTED))fill=RGB(46,100,35);
+      ArenaGridShape(d->hDC,r,fill,edge);
+      RECT num=r;num.bottom=r.top+(r.bottom-r.top)*60/100;
+      WCHAR number[24];wsprintfW(number,L"%02d",idx);
+      ArenaText(d->hDC,num,number,RGB(249,251,248),FW_BOLD,ArenaPixels(hwnd,21),DT_SINGLELINE|DT_CENTER|DT_VCENTER);
+      RECT badge=r;badge.top=num.bottom;InflateRect(&badge,-4,-3);
+      ArenaFill(d->hDC,badge,busy?RGB(109,38,40):RGB(44,108,35));
+      ArenaText(d->hDC,badge,busy?L"\u0417\u0430\u043d\u044f\u0442":L"\u0421\u0432\u043e\u0431\u043e\u0434\u0435\u043d",busy?RGB(255,174,174):RGB(210,255,176),FW_BOLD,ArenaPixels(hwnd,9),DT_SINGLELINE|DT_CENTER|DT_VCENTER);
+    }
+    else if(id==IDOK||id==IDCANCEL||id==ARENA_PREV||id==ARENA_NEXT||id==ARENA_REFRESH)
+    {
+      BOOL primary=id==IDOK,disabled=(d->itemState&ODS_DISABLED)!=0;
+      COLORREF fill=disabled?RGB(39,43,49):primary?RGB(83,153,28):RGB(38,45,53);
+      COLORREF edge=disabled?RGB(75,81,90):primary?RGB(164,255,71):ARENA_ORANGE;
+      if(!disabled&&(d->itemState&ODS_SELECTED))fill=RGB(71,80,90);
+      ArenaGridShape(d->hDC,r,fill,edge);
+      WCHAR label[100];GetWindowTextW(d->hwndItem,label,100);
+      ArenaText(d->hDC,r,label,disabled?RGB(140,146,154):RGB(244,247,249),FW_BOLD,ArenaPixels(hwnd,10),DT_SINGLELINE|DT_CENTER|DT_VCENTER);
+    }
+    else return FALSE;
+    if(d->itemState&ODS_FOCUS){InflateRect(&r,-4,-4);DrawFocusRect(d->hDC,&r);}
+    return TRUE;
+  }
+  if(message==WM_COMMAND)
+  {
+    int id=LOWORD(wParam);
+    if(id==ARENA_PREV||id==ARENA_NEXT)
+    {
+      int p=page+(id==ARENA_PREV?-1:1);
+      if(p>=0&&p<pages)
+      {
+        if(p)SetPropA(hwnd,"ARENA_GRID_PAGE",(HANDLE)(INT_PTR)p);else RemovePropA(hwnd,"ARENA_GRID_PAGE");
+        SendMessage(hwnd,WM_APP+91,0,0);
+      }
+      return TRUE;
+    }
+    if(id==ARENA_REFRESH){EndDialog(hwnd,-2);return TRUE;}
+    if(id==IDCANCEL){EndDialog(hwnd,-1);return TRUE;}
+    if(id==IDOK)
+    {
+      std::vector<int> available;
+      for(int n=0;n<(int)i->list->size();++n)
+      {
+        int idx=(*i->list)[n];
+        if(idx>=0&&idx<total&&!m_lics[idx].first)available.push_back(n);
+      }
+      if(!available.empty())EndDialog(hwnd,available[rand()%available.size()]);
+      return TRUE;
+    }
+    if(id>=ARENA_GRID_FIRST&&id<ARENA_GRID_FIRST+10)
+    {
+      int idx=page*10+id-ARENA_GRID_FIRST;
+      if(idx>=0&&idx<total&&!m_lics[idx].first)
+        for(int n=0;n<(int)i->list->size();++n)
+          if((*i->list)[n]==idx){EndDialog(hwnd,n);break;}
+      return TRUE;
+    }
+  }
+  if(message==WM_CLOSE){EndDialog(hwnd,-1);return TRUE;}
+  if(message==WM_DESTROY){RemovePropA(hwnd,"ARENA_GRID_PAGE");RemovePropA(hwnd,"_info");}
   return FALSE;
 }
 
