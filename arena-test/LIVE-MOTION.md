@@ -1,0 +1,2 @@
+# ARENA 3.6 Live Motion
+Native free tiles get a staggered 2.4 second gentle glow; hover and native pressed state change color without moving controls. Timer invalidates only enabled free tiles in the foreground dialog; buffered drawing. Occupied tiles remain static. Dock hover/press effects affect only icon interiors, not layout. Respects reduced-motion settings. No delay or change to original license selection/launch. Installer appends dock-only CSS and backs up EXE/CSS; requires existing 3.5.1 and preserves installed images. Runtime test on one PC before rollout.

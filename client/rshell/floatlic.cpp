@@ -735,6 +735,61 @@ static void ArenaGridShape(HDC dc,RECT r,COLORREF fill,COLORREF edge)
   SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(b);DeleteObject(pen);
 }
 
+// Native motion: only enabled tiles repaint, never move or recreate controls.
+static const UINT ARENA_GRID_MOTION=0xA352;
+static BOOL ArenaMotionEnabled()
+{
+  BOOL enabled=TRUE;
+  SystemParametersInfo(0x1042,0,&enabled,0); // SPI_GETCLIENTAREAANIMATION
+  return enabled;
+}
+static BOOL ArenaGridHover(HWND tile)
+{
+  POINT p;
+  return GetCursorPos(&p)&&WindowFromPoint(p)==tile&&IsWindowEnabled(tile);
+}
+static int ArenaGridPulse(int idx)
+{
+  if(!ArenaMotionEnabled())return 0;
+  DWORD phase=(GetTickCount()+((DWORD)idx*127))%2400;
+  return (int)(phase<1200?phase:2400-phase)*100/1200;
+}
+class ArenaGridBuffer
+{
+  HDC target,mem;
+  HBITMAP bmp;
+  HGDIOBJ previous;
+  RECT r;
+public:
+  HDC dc;
+  ArenaGridBuffer(HDC dest,RECT rect):target(dest),mem(NULL),bmp(NULL),previous(NULL),r(rect),dc(dest)
+  {
+    int width=r.right-r.left,height=r.bottom-r.top;
+    if(width<=0||height<=0)return;
+    mem=CreateCompatibleDC(dest);
+    if(mem)bmp=CreateCompatibleBitmap(dest,width,height);
+    if(mem&&bmp)
+    {
+      previous=SelectObject(mem,bmp);
+      if(previous&&previous!=HGDI_ERROR)
+      {
+        SetViewportOrgEx(mem,-r.left,-r.top,NULL);
+        dc=mem;
+      }
+    }
+  }
+  ~ArenaGridBuffer()
+  {
+    if(dc==mem&&mem)
+    {
+      BitBlt(target,r.left,r.top,r.right-r.left,r.bottom-r.top,mem,r.left,r.top,SRCCOPY);
+      SelectObject(mem,previous);
+    }
+    if(bmp)DeleteObject(bmp);
+    if(mem)DeleteDC(mem);
+  }
+};
+
 BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam)
 {
   TLICSELINFO *i=(TLICSELINFO*)GetPropA(hwnd,"_info");
@@ -761,6 +816,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     if(!CreateWindowExW(0,L"BUTTON",L"\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,r.left,r.top,r.right-r.left,r.bottom-r.top,hwnd,(HMENU)(INT_PTR)ARENA_REFRESH,our_instance,NULL)){EndDialog(hwnd,-1);return TRUE;}
     SetWindowTextW(GetDlgItem(hwnd,IDOK),L"\u0411\u044b\u0441\u0442\u0440\u0430\u044f \u0438\u0433\u0440\u0430");
     SetWindowTextW(GetDlgItem(hwnd,IDCANCEL),L"\u0417\u0430\u043a\u0440\u044b\u0442\u044c");
+    SetTimer(hwnd,ARENA_GRID_MOTION,75,NULL);
     PostMessage(hwnd,WM_APP+91,0,0);
     return TRUE;
   }
@@ -771,6 +827,26 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
   int freeCount=0;
   for(int n=0;n<total;++n)if(!m_lics[n].first)++freeCount;
 
+  if(message==WM_TIMER&&wParam==ARENA_GRID_MOTION)
+  {
+    if(IsWindowVisible(hwnd)&&GetForegroundWindow()==hwnd)
+    {
+      BOOL motion=ArenaMotionEnabled();
+      HWND old=(HWND)GetPropA(hwnd,"ARENA_GRID_HOVER");
+      HWND hover=NULL;
+      for(int n=0;n<ARENA_GRID_COUNT;++n)
+      {
+        int idx=page*10+n;
+        if(idx>=total||m_lics[idx].first)continue;
+        HWND tile=GetDlgItem(hwnd,ARENA_GRID_FIRST+n);
+        if(!tile||!IsWindowVisible(tile)||!IsWindowEnabled(tile))continue;
+        if(ArenaGridHover(tile))hover=tile;
+        if(motion||tile==old||tile==hover)InvalidateRect(tile,NULL,FALSE);
+      }
+      if(hover)SetPropA(hwnd,"ARENA_GRID_HOVER",hover);else RemovePropA(hwnd,"ARENA_GRID_HOVER");
+    }
+    return TRUE;
+  }
   if(message==WM_APP+91)
   {
     for(int n=0;n<ARENA_GRID_COUNT;++n)
@@ -827,15 +903,27 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
   {
     DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lParam;if(!d)return FALSE;
     int id=(int)d->CtlID;
+    if(!((id>=ARENA_GRID_FIRST&&id<ARENA_GRID_FIRST+10)||id==IDOK||id==IDCANCEL||id==ARENA_PREV||id==ARENA_NEXT||id==ARENA_REFRESH))return FALSE;
+    ArenaGridBuffer buffer(d->hDC,d->rcItem);
+    DRAWITEMSTRUCT local=*d;local.hDC=buffer.dc;d=&local;
     RECT r=d->rcItem;ArenaFill(d->hDC,r,RGB(15,20,25));InflateRect(&r,-2,-2);
     if(id>=ARENA_GRID_FIRST&&id<ARENA_GRID_FIRST+10)
     {
       int idx=page*10+id-ARENA_GRID_FIRST;if(idx>=total)return TRUE;
       BOOL busy=m_lics[idx].first;
-      COLORREF edge=busy?RGB(223,65,66):RGB(131,236,49);
-      COLORREF fill=busy?RGB(67,26,29):RGB(24,61,29);
-      if(!busy&&(d->itemState&ODS_SELECTED))fill=RGB(46,100,35);
+      int pulse=busy?0:ArenaGridPulse(idx);
+      BOOL hover=!busy&&ArenaGridHover(d->hwndItem);
+      BOOL pressed=!busy&&(d->itemState&ODS_SELECTED);
+      COLORREF edge=busy?RGB(223,65,66):RGB(104+pulse*45/100,192+pulse*48/100,45+pulse*20/100);
+      COLORREF fill=busy?RGB(67,26,29):RGB(21+pulse*8/100,51+pulse*16/100,27+pulse*6/100);
+      if(hover){edge=RGB(190,255,113);fill=RGB(35,87,35);}
+      if(pressed){edge=RGB(224,255,174);fill=RGB(59,116,41);}
       ArenaGridShape(d->hDC,r,fill,edge);
+      if(!busy)
+      {
+        RECT glow=r;glow.left+=10;glow.right-=10;glow.top+=4;glow.bottom=glow.top+2;
+        ArenaFill(d->hDC,glow,hover?RGB(165,250,93):RGB(65+pulse*52/100,121+pulse*72/100,37+pulse*12/100));
+      }
       RECT num=r;num.bottom=r.top+(r.bottom-r.top)*60/100;
       WCHAR number[24];wsprintfW(number,L"%02d",idx);
       ArenaText(d->hDC,num,number,RGB(249,251,248),FW_BOLD,ArenaPixels(hwnd,21),DT_SINGLELINE|DT_CENTER|DT_VCENTER);
@@ -893,7 +981,7 @@ BOOL CFloatLic::DlgSelArenaProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lPar
     }
   }
   if(message==WM_CLOSE){EndDialog(hwnd,-1);return TRUE;}
-  if(message==WM_DESTROY){ArenaArtRelease(hwnd);RemovePropA(hwnd,"ARENA_GRID_PAGE");RemovePropA(hwnd,"_info");}
+  if(message==WM_DESTROY){KillTimer(hwnd,ARENA_GRID_MOTION);RemovePropA(hwnd,"ARENA_GRID_HOVER");ArenaArtRelease(hwnd);RemovePropA(hwnd,"ARENA_GRID_PAGE");RemovePropA(hwnd,"_info");}
   return FALSE;
 }
 
