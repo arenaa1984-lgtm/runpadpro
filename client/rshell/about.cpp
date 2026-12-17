@@ -117,11 +117,17 @@ static void ArenaFullPaint(HWND hwnd,HDC hdc,HBITMAP bitmap)
    ArenaText(dc,lic,38,897,1250,26,15,FW_NORMAL,RGB(144,162,190),DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
  }
  // Preserve aspect ratio; fill any non-16:9 margins with the same dark tone.
- ArenaFill(hdc,0,0,r.right,r.bottom,RGB(5,6,16));
+ // Never clear the visible frame before presenting the next frame.
  int dw=r.right,dh=(int)((__int64)dw*H/W);
  if(dh>r.bottom){dh=r.bottom;dw=(int)((__int64)dh*W/H);}
+ int ox=(r.right-dw)/2,oy=(r.bottom-dh)/2;
+ // Paint only uncovered margins; the artwork is presented in one blit.
+ if(oy>0)ArenaFill(hdc,0,0,r.right,oy,RGB(5,6,16));
+ if(oy+dh<r.bottom)ArenaFill(hdc,0,oy+dh,r.right,r.bottom-oy-dh,RGB(5,6,16));
+ if(ox>0)ArenaFill(hdc,0,oy,ox,dh,RGB(5,6,16));
+ if(ox+dw<r.right)ArenaFill(hdc,ox+dw,oy,r.right-ox-dw,dh,RGB(5,6,16));
  SetStretchBltMode(hdc,HALFTONE);SetBrushOrgEx(hdc,0,0,NULL);
- StretchBlt(hdc,(r.right-dw)/2,(r.bottom-dh)/2,dw,dh,dc,0,0,W,H,SRCCOPY);
+ StretchBlt(hdc,ox,oy,dw,dh,dc,0,0,W,H,SRCCOPY);
  RB_Destroy(&buff);
 }
 
@@ -152,7 +158,7 @@ static void Paint(HWND hwnd,HDC hdc,HBITMAP bitmap)
  if(s_lic_name[0])wsprintfW(lic,L"%s  /  %s: %d",CUnicodeRus(s_lic_name).Text(),CUnicode(LS(3000)).Text(),i_lic_machines);
  else lstrcpyW(lic,L"ARENA SYSTEM");
  ArenaText(dc,lic,24,271,w-173,30,12,FW_NORMAL,RGB(137,156,184),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
- ArenaText(dc,L"4.0.28 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
+ ArenaText(dc,L"4.0.29 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
  RB_PaintTo(&buff,hdc); RB_Destroy(&buff);
 }
 
@@ -202,6 +208,9 @@ static LRESULT CALLBACK AboutWindowProc(HWND hwnd,UINT message,WPARAM wParam,LPA
     case WM_SYSCHAR:
     case WM_CLOSE:
                        return 0;
+
+    case WM_ERASEBKGND:
+                       return 1;
 
     case WM_PAINT:
                        {
