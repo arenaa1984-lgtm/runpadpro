@@ -181,6 +181,35 @@ static BOOL __cdecl D_CanUseGFX()
 }
 
 
+// ARENA 4.0.23: expose only the existing enabled native mouse tool.
+// Do not take paths or arguments from WebView; use the same RunProgram path as CQLItem::Execute.
+static void ArenaRunMouseTool()
+{
+  if ( protect_run_from_api || D_IsPageShaded() )
+     return;
+  char target[MAX_PATH] = "";
+  if ( !PathCombineA(target,our_currpath,"bodymouse.exe") )
+     return;
+  TCFGLIST2 &list = user_tools;
+  for ( int n=0; n<list.size(); ++n )
+      {
+        if ( !list[n].IsActive() ) continue;
+        CPathExpander cmd(list[n].GetParm2());
+        if ( lstrcmpi(cmd.GetPath(),target) ) continue;
+        DWORD attr=GetFileAttributesA(target);
+        if ( attr==INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY) )
+           {
+             MessageBoxW(GetMainWnd(),L"\u0428\u0442\u0430\u0442\u043d\u0430\u044f \u0443\u0442\u0438\u043b\u0438\u0442\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u043c\u044b\u0448\u0438 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u0430. \u041e\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044c \u043a \u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0443.",L"ARENA \u2014 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u043c\u044b\u0448\u0438",MB_OK|MB_ICONINFORMATION);
+             return;
+           }
+        CShortcut sh(list[n].GetParm1(),cmd.GetPath(),"");
+        RunProgram(&sh,FALSE,NULL,FALSE);
+        return;
+      }
+  MessageBoxW(GetMainWnd(),L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u043c\u044b\u0448\u0438 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u0430 \u0432 \u0442\u0435\u043a\u0443\u0449\u0435\u043c \u043f\u0440\u043e\u0444\u0438\u043b\u0435 Runpad.",L"ARENA \u2014 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u043c\u044b\u0448\u0438",MB_OK|MB_ICONINFORMATION);
+}
+
+
 static void __cdecl D_DoShellExec(const char *_exe,const char *args)
 {
   // Internal action: never fall through to ShellExecute.
@@ -204,6 +233,7 @@ static void __cdecl D_DoShellExec(const char *_exe,const char *args)
   static const int choices[]={IDC_BUTTON1,IDC_BUTTON2,IDC_BUTTON3};
   if(_exe && StrStrI(_exe,"arena2:")==_exe){
     if(!IsStrEmpty(args)||D_IsPageShaded())return;
+    if(!lstrcmpi(_exe,"arena2:mouse")){ArenaRunMouseTool();return;}
     char command[80];
     for(int g=0;g<4;++g)for(int m=0;m<3;++m){
       wsprintf(command,"arena2:%s-%s",games[g],modes[m]);

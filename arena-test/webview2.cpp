@@ -59,7 +59,7 @@ static std::wstring quote(const std::wstring& s){
 }
 static bool prefix(const std::wstring&s,const wchar_t*p){return s.rfind(p,0)==0;}
 static bool allowed(const std::wstring& s){
- static const wchar_t* actions[]={L"arena2:cs2-quick",L"arena2:cs2-manual",L"arena2:cs2-personal",L"arena2:pubg-quick",L"arena2:pubg-manual",L"arena2:pubg-personal",L"arena2:gta-quick",L"arena2:gta-manual",L"arena2:gta-personal",L"arena2:rust-quick",L"arena2:rust-manual",L"arena2:rust-personal",L"arena2:steam",L"arena2:discord",L"arena2:faceit",L"arena2:telegram",L"arena2:browser",L"arena2:kaz",L"arena2:fre"};
+ static const wchar_t* actions[]={L"arena2:cs2-quick",L"arena2:cs2-manual",L"arena2:cs2-personal",L"arena2:pubg-quick",L"arena2:pubg-manual",L"arena2:pubg-personal",L"arena2:gta-quick",L"arena2:gta-manual",L"arena2:gta-personal",L"arena2:rust-quick",L"arena2:rust-manual",L"arena2:rust-personal",L"arena2:steam",L"arena2:discord",L"arena2:faceit",L"arena2:telegram",L"arena2:browser",L"arena2:kaz",L"arena2:fre",L"arena2:mouse"};
  for(auto a:actions)if(s==a)return true;
  if(s.size()>2048)return false;
  for(auto c:s)if(c<33||c>126||c==L'\\'||c==L'"')return false;
