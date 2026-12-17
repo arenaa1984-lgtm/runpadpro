@@ -540,7 +540,11 @@ CFloatLicSingle* CFloatLic::_Execute(const char *serverpath,const char *envname,
                                 m_keeptime = MAX(m_keeptime,STD_LIC_BUSY_TIMEOUT_SEC);
                                 
                                 int idx = -1;
-                                if ( CFloatLicTools::IsLicKeeped(m_licname,idx) )
+                                // ARENA 4.0.26: explicit manual selection must never be intercepted
+                                // by a previously saved local license. ARENA quick actions also
+                                // select from the current free list instead of trusting the cache.
+                                // Preserve original retention and legacy unattended behavior.
+                                if ( !arena_prime && b_do_not_promt && CFloatLicTools::IsLicKeeped(m_licname,idx) )
                                    {
                                      if ( idx >= 0 && idx < m_lics.size() )
                                         {

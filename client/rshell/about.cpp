@@ -53,7 +53,7 @@ static void Paint(HWND hwnd,HDC hdc,HBITMAP bitmap)
  if(s_lic_name[0])wsprintfW(lic,L"%s  /  %s: %d",CUnicodeRus(s_lic_name).Text(),CUnicode(LS(3000)).Text(),i_lic_machines);
  else lstrcpyW(lic,L"ARENA SYSTEM");
  ArenaText(dc,lic,24,271,w-173,30,12,FW_NORMAL,RGB(137,156,184),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
- ArenaText(dc,L"4.0.25 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
+ ArenaText(dc,L"4.0.26 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
  RB_PaintTo(&buff,hdc); RB_Destroy(&buff);
 }
 
