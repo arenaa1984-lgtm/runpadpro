@@ -329,6 +329,8 @@ void GlobalOnEndSession(int event_id)
 }
 
 
+extern void ArenaAboutStage(int stage,BOOL connected);
+
 void MainFunction(void)
 {
   ApiInit();
@@ -339,12 +341,15 @@ void MainFunction(void)
 
   ShowAboutBox();
   Wait4DesktopSwitch();
+  ArenaAboutStage(1,FALSE);
 
   NetInit();
+  ArenaAboutStage(2,NetIsConnected());
   ReadConfig();
   WriteConfig4BodyTools();
   SwitchCurrentThreadToCPU0IfNeeded();
   PollServer(); //optimization
+  ArenaAboutStage(3,NetIsConnected());
   InitHWIdents();
 
   WaitForOurServiceReady();
@@ -366,6 +371,7 @@ void MainFunction(void)
   ProcessStatAtStartup();
   CollectFlashDrivesInfo4Stat();
   ASV2_WaitForData();
+  ArenaAboutStage(3,NetIsConnected());
   AboutBoxUpdateProgress("");
 
   HideAboutBox();

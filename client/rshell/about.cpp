@@ -27,8 +27,107 @@ static void ArenaText(HDC dc,const WCHAR *text,int x,int y,int w,int h,int size,
  RECT r={x,y,x+w,y+h}; DrawTextW(dc,text,-1,&r,flags|DT_NOPREFIX);
  SelectObject(dc,old); DeleteObject(f);
 }
+
+// ARENA 4.0.28: fullscreen art with native, live status indicators.
+// No network, licensing, security or shell-launch policy changes.
+static int arenaStage=0;
+static BOOL arenaConnected=FALSE;
+static void ArenaLine(HDC dc,int x1,int y1,int x2,int y2,int width,COLORREF c)
+{
+ HPEN p=CreatePen(PS_SOLID,width,c);
+ HGDIOBJ old=SelectObject(dc,p);
+ MoveToEx(dc,x1,y1,NULL); LineTo(dc,x2,y2);
+ SelectObject(dc,old); DeleteObject(p);
+}
+static void ArenaDot(HDC dc,int x,int y,int r,COLORREF c)
+{
+ HBRUSH b=CreateSolidBrush(c);
+ HGDIOBJ old=SelectObject(dc,b),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+ Ellipse(dc,x-r,y-r,x+r+1,y+r+1);
+ SelectObject(dc,pen); SelectObject(dc,old); DeleteObject(b);
+}
+static void ArenaSpinner(HDC dc,int x,int y,int radius,int dot,BOOL pink)
+{
+ static const int dx[8]={0,7,10,7,0,-7,-10,-7};
+ static const int dy[8]={-10,-7,0,7,10,7,0,-7};
+ int t=(GetTickCount()/95)%8;
+ for(int i=0;i<8;i++)
+ {
+   int v=45+((i-t+8)%8)*27;
+   ArenaDot(dc,x+dx[i]*radius/10,y+dy[i]*radius/10,dot,pink?RGB(v,0,v*3/4):RGB(0,v*3/4,v));
+ }
+}
+static void ArenaCheck(HDC dc,int x,int y)
+{
+ ArenaLine(dc,x-12,y,x-3,y+9,6,RGB(0,224,250));
+ ArenaLine(dc,x-3,y+9,x+14,y-11,6,RGB(0,224,250));
+}
+static void ArenaFullPaint(HWND hwnd,HDC hdc,HBITMAP bitmap)
+{
+ const int W=1648,H=928;
+ RECT r; if(!GetClientRect(hwnd,&r)||r.right<=0||r.bottom<=0)return;
+ HDC source=CreateCompatibleDC(hdc);
+ if(!source)return;
+ HGDIOBJ ob=SelectObject(source,bitmap);
+ RBUFF buff; RB_CreateNormal(&buff,W,H); HDC dc=buff.hdc;
+ if(!dc){SelectObject(source,ob);DeleteDC(source);return;}
+ BitBlt(dc,0,0,W,H,source,0,0,SRCCOPY);
+ SelectObject(source,ob);DeleteDC(source);
+ ArenaSpinner(dc,501,288,24,6,TRUE);
+ const int cy[4]={371,434,497,561};
+ for(int i=0;i<4;i++)
+ {
+   if(i==1&&arenaStage>1&&!arenaConnected)
+     ArenaText(dc,L"!",1178,cy[i]-22,53,44,30,FW_BOLD,RGB(255,178,72),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+   else if(i<arenaStage)
+     ArenaCheck(dc,1204,cy[i]);
+   else if(i==arenaStage)
+     ArenaSpinner(dc,1204,cy[i],14,4,FALSE);
+   else
+     ArenaDot(dc,1204,cy[i],5,RGB(55,72,102));
+ }
+ // Render the real status string, including any original warning. Never show fake percentages.
+ WCHAR msg[MAX_PATH*2]=L"";
+ if(s_progress[0])lstrcpynW(msg,CUnicode(s_progress).Text(),MAX_PATH*2);
+ else if(arenaStage==0)lstrcpyW(msg,L"\u0418\u043d\u0438\u0446\u0438\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044f \u0441\u0438\u0441\u0442\u0435\u043c\u044b...");
+ else if(arenaStage==1)lstrcpyW(msg,L"\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u043a \u0441\u0435\u0440\u0432\u0435\u0440\u0443...");
+ else if(arenaStage==2)lstrcpyW(msg,L"\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u043f\u0440\u043e\u0444\u0438\u043b\u044f \u043a\u043b\u0443\u0431\u0430...");
+ else lstrcpyW(msg,L"\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0430 \u043e\u0431\u043e\u043b\u043e\u0447\u043a\u0438...");
+ if(g_b_warn)
+ {
+   ArenaFill(dc,404,596,840,25,RGB(52,15,31));
+ }
+ ArenaText(dc,msg,410,595,828,27,17,FW_NORMAL,g_b_warn?RGB(255,135,146):RGB(165,188,225),DT_CENTER|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+ // Animated sweep inside the original bar; no fabricated percentage.
+ int pos=(int)((GetTickCount()/7)%1060)-220;
+ for(int x=0;x<836;x++)
+ {
+   int z=x-pos;
+   if(z>=0&&z<220&&!g_b_warn)
+   {
+     int v=z*255/219;
+     ArenaFill(dc,406+x,632,1,18,RGB(255-v,v*4/5,230+v/10));
+   }
+ }
+ if(g_b_warn)ArenaFill(dc,407,632,834,18,RGB(210,50,75));
+ if(s_lic_name[0])
+ {
+   WCHAR lic[MAX_PATH*3]=L"";
+   wsprintfW(lic,L"%s  /  %s: %d",CUnicodeRus(s_lic_name).Text(),CUnicode(LS(3000)).Text(),i_lic_machines);
+   ArenaText(dc,lic,38,897,1250,26,15,FW_NORMAL,RGB(144,162,190),DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+ }
+ // Preserve aspect ratio; fill any non-16:9 margins with the same dark tone.
+ ArenaFill(hdc,0,0,r.right,r.bottom,RGB(5,6,16));
+ int dw=r.right,dh=(int)((__int64)dw*H/W);
+ if(dh>r.bottom){dh=r.bottom;dw=(int)((__int64)dh*W/H);}
+ SetStretchBltMode(hdc,HALFTONE);SetBrushOrgEx(hdc,0,0,NULL);
+ StretchBlt(hdc,(r.right-dw)/2,(r.bottom-dh)/2,dw,dh,dc,0,0,W,H,SRCCOPY);
+ RB_Destroy(&buff);
+}
+
 static void Paint(HWND hwnd,HDC hdc,HBITMAP bitmap)
 {
+ if(bitmap){ArenaFullPaint(hwnd,hdc,bitmap);return;}
  RECT r; if(!GetClientRect(hwnd,&r)||r.right<=0||r.bottom<=0)return;
  int w=r.right,h=r.bottom; RBUFF buff; RB_CreateNormal(&buff,w,h); HDC dc=buff.hdc;
  ArenaFill(dc,0,0,w,h,RGB(9,13,23));
@@ -53,7 +152,7 @@ static void Paint(HWND hwnd,HDC hdc,HBITMAP bitmap)
  if(s_lic_name[0])wsprintfW(lic,L"%s  /  %s: %d",CUnicodeRus(s_lic_name).Text(),CUnicode(LS(3000)).Text(),i_lic_machines);
  else lstrcpyW(lic,L"ARENA SYSTEM");
  ArenaText(dc,lic,24,271,w-173,30,12,FW_NORMAL,RGB(137,156,184),DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
- ArenaText(dc,L"4.0.26 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
+ ArenaText(dc,L"4.0.28 FULL",w-146,271,122,30,12,FW_SEMIBOLD,RGB(177,195,221),DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
  RB_PaintTo(&buff,hdc); RB_Destroy(&buff);
 }
 
@@ -84,6 +183,12 @@ static LRESULT CALLBACK AboutWindowProc(HWND hwnd,UINT message,WPARAM wParam,LPA
                             UpdateWindow(hwnd);
                             //GdiFlush();
                           }
+                       return 1;
+
+    case WM_USER+2:
+                       arenaStage=(int)wParam;
+                       arenaConnected=(BOOL)lParam;
+                       InvalidateRect(hwnd,NULL,FALSE);
                        return 1;
 
     case WM_TIMER:
@@ -129,8 +234,19 @@ static DWORD WINAPI AboutThreadProc(LPVOID lpParameter)
   i_lic_machines = 0;
   g_b_warn = FALSE;
 
+  arenaStage=0;
+  arenaConnected=FALSE;
   int w = 560, h = 316;
-  HBITMAP hbitmap = NULL;
+  char art[MAX_PATH]="";
+  HBITMAP hbitmap=NULL;
+  if(PathCombineA(art,our_currpath,"arena-startup-428.bmp"))
+  {
+    hbitmap=(HBITMAP)LoadImageA(NULL,art,IMAGE_BITMAP,0,0,LR_LOADFROMFILE|LR_CREATEDIBSECTION);
+    BITMAP b;
+    if(hbitmap&&(!GetObject(hbitmap,sizeof(b),&b)||b.bmWidth!=1648||b.bmHeight!=928))
+    {DeleteObject(hbitmap);hbitmap=NULL;}
+  }
+  if(hbitmap){w=GetSystemMetrics(SM_CXSCREEN);h=GetSystemMetrics(SM_CYSCREEN);}
 
   if ( w > 0 && h > 0 )   
      {
@@ -147,7 +263,9 @@ static DWORD WINAPI AboutThreadProc(LPVOID lpParameter)
        RegisterClass(&wc);
 
        HWND hwnd = CreateWindowEx(WS_EX_TOOLWINDOW,szClassName,NULL,WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_POPUP,x,y,w,h,NULL,NULL,our_instance,NULL);
-       ShowWindow(hwnd,SW_SHOW);
+       if(!hwnd){UnregisterClass(szClassName,our_instance);if(hbitmap)DeleteObject(hbitmap);SystemParametersInfo(SPI_SETDROPSHADOW,0,(void*)old_ds,0);CoUninitialize();return 1;}
+       if(hbitmap)SetProp(hwnd,"hbitmap",(HANDLE)hbitmap);
+       ShowWindow(hwnd,hbitmap?SW_SHOWNOACTIVATE:SW_SHOW);
        UpdateWindow(hwnd);
 
        SetTimer(hwnd,1,80,NULL);
@@ -156,6 +274,7 @@ static DWORD WINAPI AboutThreadProc(LPVOID lpParameter)
        while ( GetMessage(&msg,NULL,0,0) )
              DispatchMessage(&msg);        
 
+       if(hbitmap)RemoveProp(hwnd,"hbitmap");
        DestroyWindow(hwnd);
        UnregisterClass(szClassName,our_instance);
      }
@@ -237,3 +356,9 @@ void AboutBoxUpdateLicInfo(const char *lic_name,int lic_machines)
      }
 }
 
+
+// Visual checkpoints only; original startup functions are not changed.
+void ArenaAboutStage(int stage,BOOL connected)
+{
+ if(thread){HWND w=FindWindow(szClassName,NULL);if(w)SendMessage(w,WM_USER+2,(WPARAM)stage,(LPARAM)connected);}
+}
