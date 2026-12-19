@@ -1,0 +1,58 @@
+name: ARENA 4.0.53 Native NVIDIA
+on:
+  push:
+    branches: [arena-4-0-53-nvidia-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify existing and direct quick launch
+        run: |
+          node --check arena-release-4.0.53/payload/default/themes/01/a31-catalog.js
+          node arena-release-4.0.53/SOURCE/ghub-4.0.51-test.js
+          node arena-release-4.0.53/SOURCE/nvidia-direct-4.0.53-test.js
+          node arena-release-4.0.53/SOURCE/nvidia-fallback-4.0.53-test.js
+      - name: Build x86 WebView2 native module
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $pkg='Microsoft.Web.WebView2'
+          $version='1.0.2903.40'
+          nuget install $pkg -Version $version -OutputDirectory wv2sdk -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if($LASTEXITCODE -ne 0){throw 'NuGet failed'}
+          $sdk=(Resolve-Path "wv2sdk/$pkg.$version/build/native").Path
+          $vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(!$vs){throw 'VS2022 not found'}
+          $src=(Resolve-Path 'arena-release-4.0.53/SOURCE/native').Path
+          $out=(New-Item -ItemType Directory -Path 'native-out' -Force).FullName
+          $libs=' user32.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib version.lib advapi32.lib uuid.lib'
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && cl /nologo /MT /O2 /EHsc /std:c++17 /utf-8 "'+$src+'\test-nvidia.cpp" /Fe"'+$out+'\test-nvidia.exe" /link /MACHINE:X86'+$libs
+          cmd.exe /d /c $cmd
+          if($LASTEXITCODE -ne 0){throw 'Native test build failed'}
+          & "$out\test-nvidia.exe"
+          if($LASTEXITCODE -ne 0){throw 'Native test failed'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && cl /nologo /LD /MT /O2 /EHsc /std:c++17 /utf-8 /I"'+$sdk+'\include" "'+$src+'\webview2.cpp" /link /MACHINE:X86 /DEF:"'+$src+'\webview2.def" /OUT:"'+$out+'\arena-webview2.dll" "'+$sdk+'\x86\WebView2LoaderStatic.lib"'+$libs
+          cmd.exe /d /c $cmd
+          if($LASTEXITCODE -ne 0 -or !(Test-Path "$out\arena-webview2.dll")){throw 'WebView2 DLL compilation failed'}
+          $cmd='call "'+$vs+'\VC\Auxiliary\Build\vcvars32.bat" && dumpbin /headers /exports "'+$out+'\arena-webview2.dll"'
+          $info=cmd.exe /d /c $cmd | Out-String
+          Write-Host $info
+          if($LASTEXITCODE -ne 0 -or !$info.Contains('14C machine (x86)') -or !$info.Contains('Arena31Start') -or !$info.Contains('Arena31Stop')){throw 'x86 DLL ABI/export verification failed'}
+          (Get-FileHash -LiteralPath "$out\arena-webview2.dll" -Algorithm SHA256).Hash | Set-Content -LiteralPath "$out\arena-webview2.sha256" -Encoding ASCII
+          Get-Content "$out\arena-webview2.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-4.0.53-NATIVE-X86
+          path: |
+            native-out/arena-webview2.dll
+            native-out/arena-webview2.sha256
+          if-no-files-found: error
