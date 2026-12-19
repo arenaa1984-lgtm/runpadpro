@@ -1,0 +1,51 @@
+name: ARENA 4.0.58 Expanded game statistics
+on:
+  push:
+    branches: [arena-4-0-58-expanded-stats]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      ARENA_CI_SOURCE_ONLY: '1'
+      GO111MODULE: 'off'
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run catalog, native shortcut, popularity, navigation and quick-launch tests
+        shell: pwsh
+        working-directory: arena-release-4.0.58
+        run: |
+          $ErrorActionPreference='Stop'
+          $tests=@('catalog-4.0.58-test.js','navigation-4.0.58-test.js','popular-4.0.58-test.js','ghub-4.0.51-test.js','nvidia-direct-4.0.53-test.js','nvidia-fallback-4.0.58-test.js')
+          node --check payload/default/themes/01/a31-catalog.js
+          if ($LASTEXITCODE -ne 0) { throw 'JS syntax failed' }
+          foreach ($test in $tests) {
+            node "SOURCE/$test"
+            if ($LASTEXITCODE -ne 0) { throw "Test failed: $test" }
+          }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build and test Windows agent
+        shell: pwsh
+        working-directory: arena-release-4.0.58/SOURCE
+        run: |
+          go test -count=1 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/arena58" | Out-Null
+          go build -trimpath -ldflags="-s -w" -o "$env:RUNNER_TEMP/arena58/ARENA-CLIENT.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          (Get-FileHash "$env:RUNNER_TEMP/arena58/ARENA-CLIENT.exe" -Algorithm SHA256).Hash | Set-Content -Encoding ascii "$env:RUNNER_TEMP/arena58/ARENA-CLIENT.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena58-windows-agent
+          path: ${{ runner.temp }}/arena58/*
+          if-no-files-found: error
