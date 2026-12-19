@@ -1,0 +1,56 @@
+name: ARENA 4.0.55 Game Statistics
+on:
+  push:
+    branches: [arena-4-0-55-game-stats]
+    paths:
+      - 'arena-release-4.0.55/SOURCE/**'
+      - 'arena-release-4.0.55/payload/**'
+      - '.github/workflows/arena-4-0-55-game-stats.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      GO111MODULE: 'off'
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test navigation, popularity and launch regressions
+        shell: pwsh
+        working-directory: arena-release-4.0.55
+        run: |
+          node --check payload/default/themes/01/a31-catalog.js
+          node --check payload/default/themes/01/a32-promo.js
+          node --check payload/default/themes/01/a55-popular.js
+          node SOURCE/popular-4.0.55-test.js
+          node SOURCE/navigation-4.0.55-test.js
+          node SOURCE/ghub-4.0.51-test.js
+          node SOURCE/nvidia-direct-4.0.53-test.js
+          node SOURCE/nvidia-fallback-4.0.55-test.js
+          if ($LASTEXITCODE -ne 0) { throw 'JS tests failed' }
+      - name: Test and compile Windows x64 sync agent
+        shell: pwsh
+        working-directory: arena-release-4.0.55/SOURCE
+        run: |
+          go test -count=1 -v
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
+          $out=(New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/stats-out" -Force).FullName
+          go build -trimpath -ldflags="-s -w" -o "$out/ARENA-CLIENT.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Go build failed' }
+          (Get-FileHash "$out/ARENA-CLIENT.exe" -Algorithm SHA256).Hash | Set-Content "$out/ARENA-CLIENT.sha256" -Encoding ASCII
+          Get-Content "$out/ARENA-CLIENT.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-4.0.55-STATS-X64
+          path: stats-out/*
+          if-no-files-found: error
