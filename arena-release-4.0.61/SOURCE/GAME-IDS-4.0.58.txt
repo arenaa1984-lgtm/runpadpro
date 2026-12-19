@@ -1,0 +1,96 @@
+cs2 — Counter-Strike 2
+pubg — PUBG: Battlegrounds
+gta — GTA Online
+gta-enhanced — GTA V Enhanced
+rust — Rust
+dota2 — Dota 2
+valorant — VALORANT
+roblox — Roblox
+l4d — Left 4 Dead
+l4d2 — Left 4 Dead 2
+rdr2 — Red Dead Redemption 2
+mafia — Mafia
+mafia-de — Mafia: Definitive Edition
+back4blood — Back 4 Blood
+blur — Blur
+apex — Apex Legends
+dayz — DayZ
+league — League of Legends
+r6 — Rainbow Six Siege
+deceased — Dead by Daylight
+payday2 — PAYDAY 2
+dyinglight — Dying Light
+dyinglight2 — Dying Light 2
+tekken7 — Tekken 7
+tekken8 — Tekken 8
+mk11 — Mortal Kombat 11
+mk1 — Mortal Kombat 1
+efootball — eFootball
+nfsh — Need for Speed Heat
+nfsu — Need for Speed Unbound
+thefinals — THE FINALS
+portal2 — Portal 2
+garrysmod — Garry's Mod
+tf2 — Team Fortress 2
+crossfire — CrossFire
+wows — World of Warships
+cs16 — Counter-Strike 1.6
+cssource — Counter-Strike: Source
+halflife — Half-Life
+halflife2 — Half-Life 2
+generals — C&C Generals
+zero-hour — Generals: Zero Hour
+wot — World of Tanks EU
+lesta — Мир танков
+tanks — World of Tanks / Мир танков
+warface — Warface
+warthunder — War Thunder
+rdr — Red Dead Redemption
+minecraft — Minecraft
+pubgmobile — PUBG Mobile
+warcraft3 — Warcraft III
+starcraft — StarCraft
+starcraft2 — StarCraft II
+wow — World of Warcraft
+wowclassic — World of Warcraft Classic
+overwatch — Overwatch 2
+diablo4 — Diablo IV
+diablo3 — Diablo III
+diablo2r — Diablo II: Resurrected
+diabloimmortal — Diablo Immortal
+hearthstone — Hearthstone
+hots — Heroes of the Storm
+bf6 — Battlefield 6
+bf2042 — Battlefield 2042
+bf5 — Battlefield V
+bf1 — Battlefield 1
+bf4 — Battlefield 4
+cod — Call of Duty / Warzone
+fortnite — Fortnite
+fc24 — EA Sports FC 24
+fc25 — EA Sports FC 25
+fc26 — EA Sports FC 26
+fifa23 — FIFA 23
+marvelrivals — Marvel Rivals
+deltaforce — Delta Force
+tarkov — Escape from Tarkov
+rocketleague — Rocket League
+genshin — Genshin Impact
+starrail — Honkai: Star Rail
+poe — Path of Exile
+poe2 — Path of Exile 2
+eldenring — Elden Ring
+cyberpunk — Cyberpunk 2077
+amongus — Among Us
+brawlhalla — Brawlhalla
+forza5 — Forza Horizon 5
+forza4 — Forza Horizon 4
+hogwarts — Hogwarts Legacy
+naraka — NARAKA: BLADEPOINT
+deadlock — Deadlock
+seaofthieves — Sea of Thieves
+geometrydash — Geometry Dash
+ets2 — Euro Truck Simulator 2
+gta-sa — GTA San Andreas / SA-MP
+csgo — Counter-Strike: Global Offensive
+battlebit — BattleBit Remastered
