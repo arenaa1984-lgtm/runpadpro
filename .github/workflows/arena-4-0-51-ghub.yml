@@ -1,0 +1,19 @@
+name: ARENA 4.0.51 G HUB regression
+on:
+  push:
+    branches: [arena-4-0-51-ghub]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check the JavaScript shell and native bridge compatibility
+        run: |
+          node --check arena-release-4.0.51/payload/default/themes/01/a31-catalog.js
+          node arena-release-4.0.51/SOURCE/ghub-4.0.51-test.js
