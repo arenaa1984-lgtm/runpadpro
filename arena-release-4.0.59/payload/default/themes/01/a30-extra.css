@@ -1,0 +1,166 @@
+
+/* ARENA 3.0: hardware-composited transforms, not JS positioning loops. */
+.game{transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s ease;will-change:transform}
+.game:hover{transform:translateY(-5px) scale(1.025);z-index:5;box-shadow:0 0 24px currentColor}
+.art img{transition:transform .4s ease,filter .3s ease;object-fit:cover}
+.game:hover .art img{transform:scale(1.045);filter:brightness(1.1)}
+button{transition:background .16s,border-color .16s,transform .12s,box-shadow .16s}
+button:active{transform:scale(.965)}
+#modal{backdrop-filter:blur(18px);transform-origin:center;animation:arena-enter .23s cubic-bezier(.2,.8,.2,1)}
+#shade{backdrop-filter:blur(4px)}
+.slide{animation:arena-slide .35s ease}
+.reward{transition:filter .2s,transform .2s;object-fit:fill}
+.reward:hover{filter:brightness(1.14);transform:scale(1.015)}
+@keyframes arena-enter{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes arena-slide{from{opacity:.25;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.a31catalog{position:absolute;inset:0;z-index:20;background:linear-gradient(150deg,#151a22,#090d14 70%);border:1px solid #3a414d;border-radius:12px;padding:16px;display:flex;flex-direction:column;overflow:hidden;color:#fff;animation:arena-enter .22s ease}
+.a31catalog[hidden]{display:none}
+.a31head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.a31head h2{font-size:clamp(18px,1.6vw,30px);margin:5px 0 0}.a31head small{color:#f46670;letter-spacing:2px}
+.a31head button,.a31tools button,#a31Tabs button{padding:9px 12px;min-height:34px;white-space:normal}
+#a31Tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;max-height:108px;overflow:auto}
+#a31Tabs button.current{background:#731c2c;border-color:#ff384c}
+.a31tools{display:flex;gap:8px;align-items:center}
+#a31Search{flex:1;min-width:0;padding:10px;border:1px solid #46505e;background:#111822;color:white;border-radius:6px}
+#a31Note{color:#a9b9cc;padding:10px 0;font-size:13px}
+#a31Grid{flex:1;overflow:auto;display:grid;align-content:start;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;padding:5px}
+.a31tile{min-height:106px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:9px;background:linear-gradient(155deg,#26313d,#111820);border:1px solid #414b59;overflow:hidden;text-align:center;white-space:normal}
+.a31tile strong{font-size:14px;overflow-wrap:anywhere}.a31tile small{color:#9aafc4;max-width:100%;overflow-wrap:anywhere}
+.a31tile:hover{transform:translateY(-2px);border-color:#ef5360;box-shadow:0 0 12px #862634}
+.a31mark{display:grid;place-items:center;width:38px;height:38px;border-radius:9px;background:linear-gradient(145deg,#bd2139,#4d1625);color:white;font-size:18px;font-weight:800}
+.a31badge{display:block;color:#67e795;font-size:10px;font-weight:bold;white-space:nowrap}
+
+/* ARENA34_STABILITY_FIX_1 */
+/* Keep the catalog stable while native account windows are open. */
+html,body,#desktop,#cards,#center,.game,.a31tile,.a31catalog,button {
+  -webkit-user-select:none !important;
+  user-select:none !important;
+}
+input,textarea,[contenteditable=true] {
+  -webkit-user-select:text !important;
+  user-select:text !important;
+}
+.game,.game:hover,.game:focus-within,.game .art img,.game:hover .art img,
+.a31tile,.a31tile:hover,.a31tile:active,.gameActions button:active {
+  transform:none !important;
+  will-change:auto !important;
+}
+.game,.a31tile {transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease !important;}
+.game .art img {transition:filter .18s ease !important;}
+.game:hover {z-index:auto;box-shadow:0 0 12px currentColor;}
+.game button:focus:not(:focus-visible),.a31tile:focus:not(:focus-visible) {outline:none;}
+.game button:focus-visible,.a31tile:focus-visible {outline:2px solid #e9bd65;outline-offset:-3px;}
+
+/* ARENA34_HOVER_FIX_2: stable outer geometry, animated content only. */
+.game,.a31tile {transform:none !important;will-change:auto !important;transition:box-shadow .22s ease,border-color .22s ease,background-color .22s ease !important;}
+.game .art img {transform:scale(1) !important;transform-origin:center;transition:transform .28s ease,filter .28s ease !important;}
+.a31tile .a31mark {transform:translateY(0) scale(1);transition:transform .24s ease,filter .24s ease;}
+@media (hover:hover) and (pointer:fine) {
+  .game:hover .art img {transform:scale(1.035) !important;filter:brightness(1.08);}
+  .game:hover {box-shadow:0 0 18px currentColor;}
+  .a31tile:hover .a31mark {transform:translateY(-3px) scale(1.08);filter:brightness(1.12);}
+  .a31tile:hover {box-shadow:0 0 12px #862634;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .game .art img,.game:hover .art img,.a31tile .a31mark,.a31tile:hover .a31mark {transform:none !important;transition:none !important;}
+  .game,.a31tile {transition:none !important;}
+}
+
+/* ARENA36_DOCK_MOTION: no changes to layout or launch handlers. */
+#dock button,#dock a {
+  --arena-dock-glow:#809cba;
+  transform:none!important;
+  -webkit-user-select:none!important;user-select:none!important;
+  transition:background-color .16s ease,box-shadow .18s ease,color .16s ease!important;
+}
+#dock button:has(.steam),#dock a:has(.steam){--arena-dock-glow:#6bc8ff;}
+#dock button:has(.discord),#dock a:has(.discord){--arena-dock-glow:#9c9cff;}
+#dock button:has(.faceit),#dock a:has(.faceit){--arena-dock-glow:#ff8137;}
+#dock .dockIcon,#dock button img,#dock a img,#dock button svg,#dock a svg {
+  transform-origin:center;
+  transition:transform .18s ease,filter .18s ease,box-shadow .18s ease!important;
+}
+#dock button:hover,#dock a:hover,#dock button:focus-visible,#dock a:focus-visible{
+  background-color:rgba(90,110,145,.14)!important;
+  box-shadow:inset 0 -2px var(--arena-dock-glow),inset 0 0 15px rgba(100,130,170,.14)!important;
+  color:#fff!important;
+}
+#dock button:hover .dockIcon,#dock a:hover .dockIcon,#dock button:hover img,#dock a:hover img,#dock button:hover svg,#dock a:hover svg{
+  transform:translateY(-2px) scale(1.09)!important;
+  filter:brightness(1.2) drop-shadow(0 0 5px var(--arena-dock-glow));
+}
+#dock button:active,#dock a:active{transform:none!important;box-shadow:inset 0 0 18px var(--arena-dock-glow)!important;}
+#dock button:active .dockIcon,#dock a:active .dockIcon,#dock button:active img,#dock a:active img,#dock button:active svg,#dock a:active svg{
+  transform:scale(.91)!important;filter:brightness(1.35);
+}
+@media(prefers-reduced-motion:reduce){
+ #dock button,#dock a,#dock .dockIcon,#dock img,#dock svg{transition:none!important;transform:none!important;}
+}
+
+/* ARENA 4.0.16: Variant D, scoped exclusively to the WebView2 footer. */
+#footer.arena416{left:1%;right:1%;bottom:4.1%;height:7.6%;display:flex;align-items:center;gap:1%;padding:3px 1.2%;border:1px solid transparent;border-radius:clamp(14px,2.4vw,42px);background:linear-gradient(105deg,#260b29,#101322 34%,#101525 68%,#082d4c) padding-box,linear-gradient(110deg,#ff168e,#a64bff 43%,#707cff 65%,#00c7ff) border-box;box-shadow:-3px 0 12px #f2258b69,3px 0 12px #00aaff66,inset 0 0 14px #a05afa29;overflow:hidden}
+#footer.arena416 .a416-caption{flex:0 0 26%;min-width:0;height:84%;display:flex;align-items:center;gap:3%;padding-right:1.2%;border-right:1px solid #9d5aff88;white-space:nowrap}
+#footer.arena416 .a416-caption svg{height:76%;max-width:19%;flex:none;color:#ff9b4d;filter:drop-shadow(0 0 6px #ff397c)}
+#footer.arena416 .a416-caption div{min-width:0;overflow:hidden}
+#footer.arena416 .a416-caption strong{display:block;font-size:clamp(13px,1.35vw,26px);line-height:1.12;letter-spacing:-.035em}
+#footer.arena416 .a416-caption small{font-size:clamp(8px,.72vw,14px);color:#d2d3df;line-height:1.2;margin-top:3px;overflow:hidden;text-overflow:ellipsis}
+#footer.arena416 #dock{position:static;left:auto;width:auto;flex:1;min-width:0;height:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1%;align-items:stretch;white-space:nowrap}
+#footer.arena416 #dock button{width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:2px 1px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;background:transparent;border:1px solid transparent;border-radius:10px;overflow:hidden}
+#footer.arena416 #dock button img,#footer.arena416 #dock button svg{height:57%;max-height:45px;width:auto;max-width:80%;object-fit:contain;border-radius:7px;flex:none;display:block}
+#footer.arena416 #dock button small{font-size:clamp(9px,.9vw,17px);line-height:1.04;font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#footer.arena416 #dock button small span{display:block;font-size:clamp(8px,.62vw,12px);font-weight:400;color:#c1c6da;margin-top:1px}
+#footer.arena416 #dock .a416-browser{border-color:#a27cff;background:#573e9c24;box-shadow:inset 0 0 7px #9464f94d}
+#footer.arena416 #dock button:hover,#footer.arena416 #dock button:focus-visible{border-color:#a7baff;outline:none}
+#footer.arena416 #footnote{position:static;flex:0 0 17%;width:auto;height:75%;padding-left:1%;border-left:1px solid #b04bfa88;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+#footer.arena416 #arenaBuild{font-size:clamp(9px,.9vw,17px);font-weight:750;color:#f1f4ff}
+#footer.arena416 #arenaBuild b{display:inline-block;margin-left:3px;background:#8be838;color:#122000;border-radius:8px;padding:2px 5px;font-size:.8em}
+@media(max-width:1100px),(max-height:700px){#footer.arena416 .a416-caption small,#footer.arena416 #dock button small span{display:none}#footer.arena416 .a416-caption{flex-basis:23%}#footer.arena416 #footnote{flex-basis:16%}#footer.arena416 #arenaBuild b{display:none}}
+
+/* ARENA 4.0.17 — compact quick launch, centered on #cards (16.5% + 61% / 2). */
+#footer.arena416 .a416-caption{flex:0 0 22%;border-right:0;padding-right:0;gap:3%}
+#footer.arena416 #dock{position:absolute;left:calc(46vw - 1px);top:3px;bottom:3px;transform:translateX(-50%);width:min(43vw,690px);height:auto;flex:none;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(4px,.55vw,11px);align-items:stretch}
+#footer.arena416 #dock button{border:1px solid #6b77b05c;background:#25283e55;border-radius:9px;padding:2px 2px;gap:2px}
+#footer.arena416 #dock button small{font-size:clamp(9px,.88vw,16px)}
+#footer.arena416 #dock .a416-browser{border-color:#a27cff;background:#573e9c24;box-shadow:inset 0 0 7px #9464f94d}
+#footer.arena416 #footnote{position:absolute;left:auto;right:1.2%;top:12.5%;bottom:auto;width:20%;height:75%;padding-left:1%;border-left:1px solid #b04bfa88;align-items:center;justify-content:center}
+@media(max-width:1100px){#footer.arena416 .a416-caption{flex-basis:22%}#footer.arena416 #dock{width:44vw;gap:4px}#footer.arena416 #dock button small{font-size:clamp(8px,.88vw,10px)}#footer.arena416 #footnote{width:19%}}
+
+/* ARENA 4.0.18: compact dock remains unchanged; only G Hub availability and game-card motion. */
+#footer.arena416 #dock #arenaGHub[data-availability="available"]{border-color:#21bcf58c;box-shadow:inset 0 0 9px #21bcf52b}
+#footer.arena416 #dock #arenaGHub:not([data-availability="available"]){opacity:.55;cursor:pointer;filter:grayscale(1);background:#25283e55!important;box-shadow:none!important;border-color:#555a66!important}
+#footer.arena416 #dock #arenaGHub:not([data-availability="available"]) svg{transform:none!important;filter:none!important}
+#cards .game{transform:translateY(0) scale(1)!important;transform-origin:center;transition:transform .20s cubic-bezier(.2,.8,.2,1),box-shadow .20s ease,border-color .20s ease!important}
+@media(hover:hover) and (pointer:fine){
+ #cards .game:hover{transform:translateY(-4px) scale(1.035)!important;z-index:5;box-shadow:0 9px 24px #000b,0 0 13px currentColor}
+}
+#cards .game:active,#cards .game.a418-pressed{transform:translateY(-7px) scale(1.05)!important;z-index:6;box-shadow:0 12px 30px #000c,0 0 15px currentColor}
+@media(prefers-reduced-motion:reduce){#cards .game,#cards .game:hover,#cards .game:active,#cards .game.a418-pressed{transform:none!important;transition:none!important}}
+
+/* ARENA 4.0.19 — compact notice above the quick-launch dock. */
+.a419-gh-notice[hidden]{display:none!important}
+.a419-gh-notice{position:fixed;left:46%;bottom:calc(10vh + 12px);transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(500px,85vw);box-sizing:border-box;padding:14px 15px;background:linear-gradient(145deg,#1a2130,#111522);border:1px solid #7785a7;border-radius:12px;box-shadow:0 8px 28px #000a;color:#f5f7ff;font-family:inherit;animation:a419notice .16s ease-out}
+.a419-gh-symbol{display:grid;place-items:center;flex:0 0 30px;height:30px;border:1px solid #b2bfdc;border-radius:50%;font-size:20px;font-weight:bold;color:#b2bfdc}
+.a419-gh-copy{min-width:0;display:flex;flex-direction:column;gap:5px}.a419-gh-title{font-size:14px;line-height:1.3}.a419-gh-detail{color:#aeb9d0;font-size:12px;line-height:1.35}.a419-gh-close{flex:0 0 25px;height:25px;padding:0;background:transparent;border:0;color:#c7d0e1;font-size:23px;cursor:pointer}
+@keyframes a419notice{from{opacity:0;transform:translate(-50%,5px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ARENA 4.0.25: six compact shortcuts aligned to the four game tiles. */
+#footer.arena416 .a416-caption{flex-basis:19%;gap:2%}
+#footer.arena416 #dock{grid-template-columns:repeat(6,minmax(0,1fr));width:min(48vw,805px);gap:clamp(3px,.45vw,9px)}
+#footer.arena416 #dock #arenaMouseShortcut{color:#8fe5ff;border-color:#327995;background:#102332}
+#footer.arena416 #dock #arenaMouseShortcut:hover,#footer.arena416 #dock #arenaMouseShortcut:focus-visible{background:#1d4256;border-color:#60d9ff;color:white}
+@media(max-width:1100px){#footer.arena416 .a416-caption{flex-basis:18.5%}#footer.arena416 .a416-caption strong{font-size:clamp(10px,1.15vw,14px)}#footer.arena416 #dock{width:48vw;gap:3px}#footer.arena416 #dock button small{font-size:clamp(8px,.82vw,10px)}}
+
+/* 4.0.42: keep modern card motion; never stretch or clip the existing cover art. */
+#cards .art img{object-fit:contain}
+#cards .actions{overflow:hidden}
+#nav #arenaNetworkNav{width:16.666%}
+
+/* ARENA 4.0.52: seven quick-launch buttons, no changes to game cards. */
+#footer.arena416 #dock{grid-template-columns:repeat(7,minmax(0,1fr));width:min(52vw,920px);gap:clamp(3px,.4vw,8px)}
+#footer.arena416 #dock #arenaNvidia{border-color:#76b90097;background:#18260d80;--arena-dock-glow:#76b900}
+#footer.arena416 #dock #arenaNvidia:hover,#footer.arena416 #dock #arenaNvidia:focus-visible{border-color:#a7e758;background:#274014}
+#footer.arena416 #dock #arenaNvidia[data-availability="unavailable"]{opacity:.55;filter:grayscale(1);background:#25283e55!important;box-shadow:none!important;border-color:#555a66!important}
+#footer.arena416 #dock #arenaNvidia[data-availability="checking"]{opacity:.85;cursor:progress}
+@media(max-width:1100px){#footer.arena416 #dock{width:52vw;gap:3px}}
